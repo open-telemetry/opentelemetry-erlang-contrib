@@ -54,7 +54,7 @@ defmodule OpentelemetryXandra.MixProject do
 
       # Library dependencies
       {:opentelemetry_api, "~> 1.0"},
-      {:opentelemetry_process_propagator, "~> 0.3"},
+      {:opentelemetry_process_propagator, "~> 0.4"},
       {:opentelemetry_telemetry, "~> 1.1"},
       {:telemetry, "~> 0.4 or ~> 1.0"}
     ]

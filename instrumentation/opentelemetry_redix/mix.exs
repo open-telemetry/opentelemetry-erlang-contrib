@@ -60,7 +60,7 @@ defmodule OpentelemetryRedix.MixProject do
       {:opentelemetry, "== 1.7.0", only: [:dev, :test]},
       {:nimble_options, "~> 1.0"},
       {:opentelemetry_api, "~> 1.4"},
-      {:opentelemetry_process_propagator, "~> 0.3"},
+      {:opentelemetry_process_propagator, "~> 0.4"},
       {:opentelemetry_semantic_conventions, "~> 1.27"},
       {:opentelemetry_exporter, "== 1.11.0", only: [:dev, :test]},
       {:redix, "== 1.10.0", only: [:dev, :test]},
