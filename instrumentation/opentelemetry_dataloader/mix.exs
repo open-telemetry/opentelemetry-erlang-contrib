@@ -64,7 +64,7 @@ defmodule OpentelemetryDataloader.MixProject do
       {:ecto_sql, "== 3.14.0", only: [:dev, :test]},
       {:postgrex, "== 0.23.0", only: [:dev, :test]},
       {:dialyxir, "== 1.4.9", only: [:dev, :test], runtime: false},
-      {:opentelemetry_process_propagator, "~> 0.3"}
+      {:opentelemetry_process_propagator, "~> 0.4"}
     ]
   end
 end
