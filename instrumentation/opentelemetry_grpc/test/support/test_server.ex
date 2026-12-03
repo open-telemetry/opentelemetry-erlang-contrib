@@ -78,6 +78,10 @@ defmodule OpentelemetryGrpc.Test.TestServer do
     raise RuntimeError, "Server crashed"
   end
 
+  def say_hello(%{name: "TriggerErlangError"}, _stream) do
+    :erlang.error(:badarith)
+  end
+
   def say_hello(%{name: "TriggerThrow"}, _stream) do
     throw(:server_crashed)
   end

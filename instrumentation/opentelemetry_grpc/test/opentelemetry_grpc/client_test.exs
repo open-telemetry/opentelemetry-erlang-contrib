@@ -438,6 +438,29 @@ defmodule OpentelemetryGrpc.ClientTest do
       TestSupport.disconnect_client(channel)
     end
 
+    test "records an Erlang error as the exception it normalizes to", %{port: port} do
+      channel = connect_failing_client(port, fn -> :erlang.error(:badarith) end)
+
+      assert_raise ArithmeticError, fn ->
+        TestService.Stub.say_hello(channel, %HelloRequest{name: "ClientTest"})
+      end
+
+      assert_receive {:span,
+                      span(
+                        name: "testserver.v1.TestService/SayHello",
+                        kind: :client,
+                        status: status,
+                        attributes: attributes,
+                        events: events
+                      )}
+
+      assert status == OpenTelemetry.status(:error, "bad argument in arithmetic expression")
+      assert %{:"error.type" => "ArithmeticError"} = :otel_attributes.map(attributes)
+      assert [event(name: :exception)] = :otel_events.list(events)
+
+      TestSupport.disconnect_client(channel)
+    end
+
     for kind <- [:throw, :exit] do
       @tag kind: kind
       test "leaves the description empty when the call fails with #{kind}", %{

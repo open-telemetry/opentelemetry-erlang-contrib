@@ -406,6 +406,36 @@ defmodule OpentelemetryGrpc.ServerTest do
       assert stacktrace =~ "OpentelemetryGrpc.Test.TestServer.say_hello/2"
     end
 
+    test "records an Erlang error as the exception it normalizes to", %{port: port} do
+      {:ok, channel} =
+        TestSupport.connect_client(port,
+          interceptors: [OpentelemetryGrpc.ContextPropagatorInterceptor]
+        )
+
+      request = %HelloRequest{name: "TriggerErlangError"}
+
+      assert {:error, %GRPC.RPCError{status: 2}} = TestService.Stub.say_hello(channel, request)
+
+      assert_receive {:span,
+                      span(
+                        name: "testserver.v1.TestService/SayHello",
+                        kind: :server,
+                        status: status,
+                        attributes: attributes,
+                        events: events
+                      )}
+
+      assert status == OpenTelemetry.status(:error, "bad argument in arithmetic expression")
+
+      assert %{:"rpc.grpc.status_code" => 2, :"error.type" => "UNKNOWN"} =
+               :otel_attributes.map(attributes)
+
+      assert [event(name: :exception, attributes: event_attributes)] = :otel_events.list(events)
+
+      assert %{:"exception.type" => "Elixir.ArithmeticError"} =
+               :otel_attributes.map(event_attributes)
+    end
+
     for {name, kind} <- [{"TriggerThrow", :throw}, {"TriggerExit", :exit}] do
       @tag request_name: name
       test "records UNKNOWN without a description when the handler uses #{kind}",

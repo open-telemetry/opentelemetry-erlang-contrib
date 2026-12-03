@@ -141,9 +141,12 @@ defmodule OpentelemetryGrpc.Server do
     record_rpc_error_exception(to_otel_status(error.status), ctx, metadata)
   end
 
-  defp record_exception_result(ctx, %{reason: reason} = metadata) when is_exception(reason) do
-    OpenTelemetry.Span.record_exception(ctx, reason, metadata.stacktrace)
-    record_server_span_result({:error, reason})
+  # an error that is not an exception, like :badarith, is normalized the way the
+  # grpc library does, so it is recorded and described like a raised exception
+  defp record_exception_result(ctx, %{kind: :error} = metadata) do
+    exception = Exception.normalize(:error, metadata.reason, metadata.stacktrace)
+    OpenTelemetry.Span.record_exception(ctx, exception, metadata.stacktrace)
+    record_server_span_result({:error, exception})
   end
 
   # throw and exit carry no exception to record, and the thrown or exited term is

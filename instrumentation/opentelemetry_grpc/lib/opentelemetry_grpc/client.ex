@@ -111,11 +111,12 @@ defmodule OpentelemetryGrpc.Client do
     record_client_span_result({:error, error})
   end
 
-  # the call failed before a status code came back, so the exception names the error
-  defp record_client_exception(span_ctx, %{reason: reason} = metadata)
-       when is_exception(reason) do
-    OpenTelemetry.Span.record_exception(span_ctx, reason, metadata.stacktrace)
-    record_client_span_result({:error, reason})
+  # the call failed before a status code came back, so the exception names the
+  # error; an error that is not an exception, like :badarith, is normalized first
+  defp record_client_exception(span_ctx, %{kind: :error} = metadata) do
+    exception = Exception.normalize(:error, metadata.reason, metadata.stacktrace)
+    OpenTelemetry.Span.record_exception(span_ctx, exception, metadata.stacktrace)
+    record_client_span_result({:error, exception})
   end
 
   # throw and exit carry no exception to record or name the error by, and the
