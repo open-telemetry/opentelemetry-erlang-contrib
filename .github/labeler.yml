@@ -177,3 +177,8 @@ otel_http:
   - changed-files:
       - any-glob-to-any-file:
           - utilities/otel_http/**/*
+
+opentelemetry_resource_detector_gcp:
+  - changed-files:
+      - any-glob-to-any-file:
+          - utilities/opentelemetry_resource_detector_gcp/**/*

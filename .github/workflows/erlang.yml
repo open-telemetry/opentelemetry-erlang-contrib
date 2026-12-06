@@ -235,3 +235,28 @@ jobs:
         run: rebar3 get-deps
       - name: Test
         run: rebar3 eunit
+
+  opentelemetry-resource-detector-gcp:
+    needs: [test-matrix]
+    if: (contains(github.event.pull_request.labels.*.name, 'erlang') && contains(github.event.pull_request.labels.*.name, 'opentelemetry_resource_detector_gcp'))
+    env:
+      app: "opentelemetry_resource_detector_gcp"
+    defaults:
+      run:
+        working-directory: utilities/${{ env.app }}
+    runs-on: ${{ matrix.os }}
+    name: Compute Engine detector test on OTP ${{ matrix.otp_version }} with Rebar3 ${{ matrix.rebar3_version }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.test-matrix.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          version-type: strict
+          otp-version: ${{ matrix.otp_version }}
+          rebar3-version: ${{ matrix.rebar3_version }}
+      - name: Test
+        run: rebar3 eunit
