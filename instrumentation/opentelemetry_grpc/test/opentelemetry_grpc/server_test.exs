@@ -472,6 +472,34 @@ defmodule OpentelemetryGrpc.ServerTest do
     end
   end
 
+  describe "a handler attached without setup/1" do
+    setup do
+      for h <- :telemetry.list_handlers([]), do: :telemetry.detach(h.id)
+
+      :telemetry.attach_many(
+        {__MODULE__, :without_setup},
+        [
+          [:grpc, :server, :rpc, :start],
+          [:grpc, :server, :rpc, :stop],
+          [:grpc, :server, :rpc, :exception]
+        ],
+        &OpentelemetryGrpc.Server.handle_event/4,
+        %{span_relationship: :child}
+      )
+
+      :ok
+    end
+
+    test "keeps the experimental conventions", %{port: port} do
+      assert {:ok, _response} = call_say_hello(port, "ServerTest")
+
+      assert_receive {:span, span(kind: :server, attributes: attributes)}
+
+      assert %{:"rpc.system" => :grpc, :"rpc.grpc.status_code" => 0} =
+               :otel_attributes.map(attributes)
+    end
+  end
+
   describe "OTEL_SEMCONV_STABILITY_OPT_IN=rpc" do
     setup do
       opt_in_and_setup("rpc")
