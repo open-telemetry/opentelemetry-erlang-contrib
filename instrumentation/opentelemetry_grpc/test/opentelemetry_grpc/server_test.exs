@@ -40,10 +40,16 @@ defmodule OpentelemetryGrpc.ServerTest do
 
     :application.start(:opentelemetry)
 
+    # the default tests expect the experimental conventions, whatever the
+    # environment the suite runs in asks for
+    opt_in = System.get_env("OTEL_SEMCONV_STABILITY_OPT_IN")
+    System.delete_env("OTEL_SEMCONV_STABILITY_OPT_IN")
+
     OpentelemetryGrpc.Server.setup()
 
     on_exit(fn ->
       for h <- :telemetry.list_handlers([]), do: :telemetry.detach(h.id)
+      restore_opt_in(opt_in)
     end)
 
     :ok
@@ -465,4 +471,191 @@ defmodule OpentelemetryGrpc.ServerTest do
       end
     end
   end
+
+  describe "a handler attached without setup/1" do
+    setup do
+      for h <- :telemetry.list_handlers([]), do: :telemetry.detach(h.id)
+
+      :telemetry.attach_many(
+        {__MODULE__, :without_setup},
+        [
+          [:grpc, :server, :rpc, :start],
+          [:grpc, :server, :rpc, :stop],
+          [:grpc, :server, :rpc, :exception]
+        ],
+        &OpentelemetryGrpc.Server.handle_event/4,
+        %{span_relationship: :child}
+      )
+
+      :ok
+    end
+
+    test "keeps the experimental conventions", %{port: port} do
+      assert {:ok, _response} = call_say_hello(port, "ServerTest")
+
+      assert_receive {:span, span(kind: :server, attributes: attributes)}
+
+      assert %{:"rpc.system" => :grpc, :"rpc.grpc.status_code" => 0} =
+               :otel_attributes.map(attributes)
+    end
+  end
+
+  describe "OTEL_SEMCONV_STABILITY_OPT_IN=rpc" do
+    setup do
+      opt_in_and_setup("rpc")
+    end
+
+    test "records the stable attributes on a successful call", %{port: port} do
+      assert {:ok, _response} = call_say_hello(port, "ServerTest")
+
+      assert_receive {:span, span(kind: :server, status: :undefined, attributes: attributes)}
+
+      assert :otel_attributes.map(attributes) == %{
+               :"rpc.system.name" => "grpc",
+               :"rpc.method" => "testserver.v1.TestService/SayHello",
+               :"rpc.status_code" => "OK",
+               :"network.protocol.name" => "http",
+               :"network.protocol.version" => "2",
+               "elixir.grpc.server_module" => "Elixir.OpentelemetryGrpc.Test.TestServer"
+             }
+    end
+
+    test "records the status code name without failing the span on NOT_FOUND", %{port: port} do
+      assert {:error, %GRPC.RPCError{status: 5}} = call_say_hello(port, "TriggerNotFound")
+
+      assert_receive {:span, span(kind: :server, status: :undefined, attributes: attributes)}
+
+      attributes = :otel_attributes.map(attributes)
+      assert %{:"rpc.status_code" => "NOT_FOUND"} = attributes
+      refute Map.has_key?(attributes, :"error.type")
+    end
+
+    test "records the status code name and error type on INTERNAL", %{port: port} do
+      assert {:error, %GRPC.RPCError{status: 13}} = call_say_hello(port, "TriggerInternal")
+
+      assert_receive {:span,
+                      span(
+                        kind: :server,
+                        status: {:status, :error, "Internal error"},
+                        attributes: attributes
+                      )}
+
+      assert %{:"rpc.status_code" => "INTERNAL", :"error.type" => "INTERNAL"} =
+               :otel_attributes.map(attributes)
+    end
+
+    test "records the status code name and error type on a raised UNAVAILABLE", %{port: port} do
+      assert {:error, %GRPC.RPCError{status: 14}} = call_say_hello(port, "TriggerUnavailable")
+
+      assert_receive {:span, span(kind: :server, attributes: attributes, events: events)}
+
+      assert %{:"rpc.status_code" => "UNAVAILABLE", :"error.type" => "UNAVAILABLE"} =
+               :otel_attributes.map(attributes)
+
+      assert [event(name: :exception)] = :otel_events.list(events)
+    end
+
+    test "records UNKNOWN when the handler raises", %{port: port} do
+      assert {:error, %GRPC.RPCError{status: 2}} = call_say_hello(port, "TriggerException")
+
+      assert_receive {:span, span(kind: :server, attributes: attributes, events: events)}
+
+      assert %{:"rpc.status_code" => "UNKNOWN", :"error.type" => "UNKNOWN"} =
+               :otel_attributes.map(attributes)
+
+      assert [event(name: :exception)] = :otel_events.list(events)
+    end
+
+    test "records UNKNOWN when the handler throws", %{port: port} do
+      assert {:error, %GRPC.RPCError{status: 2}} = call_say_hello(port, "TriggerThrow")
+
+      assert_receive {:span, span(kind: :server, attributes: attributes)}
+
+      assert %{:"rpc.status_code" => "UNKNOWN", :"error.type" => "UNKNOWN"} =
+               :otel_attributes.map(attributes)
+    end
+  end
+
+  describe "OTEL_SEMCONV_STABILITY_OPT_IN=rpc/dup" do
+    setup do
+      opt_in_and_setup("rpc/dup")
+    end
+
+    test "records both the experimental and the stable attributes", %{port: port} do
+      assert {:ok, _response} = call_say_hello(port, "ServerTest")
+
+      assert_receive {:span, span(kind: :server, status: :undefined, attributes: attributes)}
+
+      assert :otel_attributes.map(attributes) == %{
+               :"rpc.system" => :grpc,
+               :"rpc.system.name" => "grpc",
+               :"rpc.service" => "testserver.v1.TestService",
+               :"rpc.method" => "testserver.v1.TestService/SayHello",
+               :"rpc.grpc.status_code" => 0,
+               :"rpc.status_code" => "OK",
+               :"network.protocol.name" => "http",
+               :"network.protocol.version" => "2",
+               :"network.transport" => "tcp",
+               "elixir.grpc.server_module" => "Elixir.OpentelemetryGrpc.Test.TestServer"
+             }
+    end
+
+    test "records UNKNOWN in both status codes when the handler raises", %{port: port} do
+      assert {:error, %GRPC.RPCError{status: 2}} = call_say_hello(port, "TriggerException")
+
+      assert_receive {:span, span(kind: :server, attributes: attributes)}
+
+      assert %{:"rpc.grpc.status_code" => 2, :"rpc.status_code" => "UNKNOWN"} =
+               :otel_attributes.map(attributes)
+    end
+  end
+
+  describe "OTEL_SEMCONV_STABILITY_OPT_IN with rpc/dup next to rpc" do
+    setup do
+      opt_in_and_setup("rpc,rpc/dup")
+    end
+
+    test "records both the experimental and the stable attributes", %{port: port} do
+      assert {:ok, _response} = call_say_hello(port, "ServerTest")
+
+      assert_receive {:span, span(kind: :server, status: :undefined, attributes: attributes)}
+
+      assert :otel_attributes.map(attributes) == %{
+               :"rpc.system" => :grpc,
+               :"rpc.system.name" => "grpc",
+               :"rpc.service" => "testserver.v1.TestService",
+               :"rpc.method" => "testserver.v1.TestService/SayHello",
+               :"rpc.grpc.status_code" => 0,
+               :"rpc.status_code" => "OK",
+               :"network.protocol.name" => "http",
+               :"network.protocol.version" => "2",
+               :"network.transport" => "tcp",
+               "elixir.grpc.server_module" => "Elixir.OpentelemetryGrpc.Test.TestServer"
+             }
+    end
+  end
+
+  defp opt_in_and_setup(opt_in) do
+    # the top-level setup restores the value the suite started with
+    System.put_env("OTEL_SEMCONV_STABILITY_OPT_IN", opt_in)
+
+    for h <- :telemetry.list_handlers([]), do: :telemetry.detach(h.id)
+    OpentelemetryGrpc.Server.setup()
+
+    :ok
+  end
+
+  defp call_say_hello(port, name) do
+    {:ok, channel} =
+      TestSupport.connect_client(port,
+        interceptors: [OpentelemetryGrpc.ContextPropagatorInterceptor]
+      )
+
+    result = TestService.Stub.say_hello(channel, %HelloRequest{name: name})
+    TestSupport.disconnect_client(channel)
+    result
+  end
+
+  defp restore_opt_in(nil), do: System.delete_env("OTEL_SEMCONV_STABILITY_OPT_IN")
+  defp restore_opt_in(opt_in), do: System.put_env("OTEL_SEMCONV_STABILITY_OPT_IN", opt_in)
 end
