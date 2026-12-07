@@ -6,20 +6,21 @@ import { DocumentLoadInstrumentation } from '@opentelemetry/instrumentation-docu
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { registerInstrumentations } from '@opentelemetry/instrumentation';
 import { ZoneContextManager } from '@opentelemetry/context-zone';
-import { Resource } from '@opentelemetry/resources';
-import { SemanticResourceAttributes } from '@opentelemetry/semantic-conventions';
+import { resourceFromAttributes } from '@opentelemetry/resources';
+import { ATTR_SERVICE_NAME } from '@opentelemetry/semantic-conventions';
 import * as api from '@opentelemetry/api';
 
 const providerWithZone = new WebTracerProvider({
-  resource: new Resource({
-    [SemanticResourceAttributes.SERVICE_NAME]: 'roll-dice-ui',
+  resource: resourceFromAttributes({
+    [ATTR_SERVICE_NAME]: 'roll-dice-ui',
   }),
+  spanProcessors: [
+    new SimpleSpanProcessor(new ConsoleSpanExporter()),
+    new SimpleSpanProcessor(new OTLPTraceExporter({
+      url: "http://localhost:4318/v1/traces"
+    })),
+  ],
 });
-
-providerWithZone.addSpanProcessor(new SimpleSpanProcessor(new ConsoleSpanExporter()));
-providerWithZone.addSpanProcessor(new SimpleSpanProcessor(new OTLPTraceExporter({
-  url: "http://localhost:4318/v1/traces"
-})));
 
 providerWithZone.register({
   contextManager: new ZoneContextManager()
