@@ -22,6 +22,13 @@ defmodule OpentelemetryGrpc.SemConv do
     to_stability("rpc/dup" in opt_ins, "rpc" in opt_ins)
   end
 
+  # setup/1 puts the stability in the handler config; a handler attached without
+  # it keeps the experimental conventions instead of raising, since raising
+  # would detach it
+  @spec from_config(term()) :: stability()
+  def from_config(%{stability: stability}), do: stability
+  def from_config(_config), do: :experimental
+
   # rpc/dup takes precedence over rpc
   defp to_stability(true, _rpc), do: :dup
   defp to_stability(false, true), do: :stable

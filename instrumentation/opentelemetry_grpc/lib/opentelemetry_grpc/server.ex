@@ -86,7 +86,11 @@ defmodule OpentelemetryGrpc.Server do
 
   @doc false
   def handle_event([:grpc, :server, :rpc, :start], _measurements, metadata, config) do
-    span_opts = %{kind: :server, attributes: build_server_attributes(metadata, config.stability)}
+    span_opts = %{
+      kind: :server,
+      attributes: build_server_attributes(metadata, SemConv.from_config(config))
+    }
+
     links = setup_context_propagation(metadata.stream, config.span_relationship)
     span_opts = put_links(span_opts, links)
 
@@ -101,7 +105,7 @@ defmodule OpentelemetryGrpc.Server do
   @doc false
   def handle_event([:grpc, :server, :rpc, :stop], _measurements, metadata, config) do
     OpentelemetryTelemetry.set_current_telemetry_span(@grpc_server_tracer_id, metadata)
-    record_server_span_result(metadata.result, config.stability)
+    record_server_span_result(metadata.result, SemConv.from_config(config))
     OpentelemetryTelemetry.end_telemetry_span(@grpc_server_tracer_id, metadata)
   end
 
@@ -109,7 +113,7 @@ defmodule OpentelemetryGrpc.Server do
   def handle_event([:grpc, :server, :rpc, :exception], _measurements, metadata, config) do
     ctx = OpentelemetryTelemetry.set_current_telemetry_span(@grpc_server_tracer_id, metadata)
 
-    record_exception_result(ctx, metadata, config.stability)
+    record_exception_result(ctx, metadata, SemConv.from_config(config))
 
     OpentelemetryTelemetry.end_telemetry_span(@grpc_server_tracer_id, metadata)
   end

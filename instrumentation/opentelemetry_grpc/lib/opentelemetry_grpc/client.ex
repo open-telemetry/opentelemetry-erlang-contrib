@@ -54,7 +54,7 @@ defmodule OpentelemetryGrpc.Client do
     span_name = "#{metadata.stream.service_name}/#{metadata.stream.method_name}"
 
     attributes =
-      config.stability
+      SemConv.from_config(config)
       |> SemConv.rpc_attributes(metadata.stream.service_name, metadata.stream.method_name)
       |> Map.merge(%{
         NetworkAttributes.network_protocol_name() => "http",
@@ -73,7 +73,7 @@ defmodule OpentelemetryGrpc.Client do
   def handle_event([:grpc, :client, :rpc, :stop], _measurements, metadata, config) do
     OpentelemetryTelemetry.set_current_telemetry_span(@grpc_client_tracer_id, metadata)
 
-    record_client_span_result(metadata.result, config.stability)
+    record_client_span_result(metadata.result, SemConv.from_config(config))
 
     OpentelemetryTelemetry.end_telemetry_span(@grpc_client_tracer_id, metadata)
   end
@@ -81,7 +81,7 @@ defmodule OpentelemetryGrpc.Client do
   @doc false
   def handle_event([:grpc, :client, :rpc, :exception], _measurements, metadata, config) do
     span_ctx = OpentelemetryTelemetry.set_current_telemetry_span(@grpc_client_tracer_id, metadata)
-    record_client_exception(span_ctx, metadata, config.stability)
+    record_client_exception(span_ctx, metadata, SemConv.from_config(config))
     OpentelemetryTelemetry.end_telemetry_span(@grpc_client_tracer_id, metadata)
   end
 
