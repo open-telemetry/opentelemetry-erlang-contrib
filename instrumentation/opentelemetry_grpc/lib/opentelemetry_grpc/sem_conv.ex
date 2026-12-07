@@ -1,8 +1,8 @@
 defmodule OpentelemetryGrpc.SemConv do
   @moduledoc false
 
-  # the RPC conventions went stable after v1.37.0, and existing instrumentations
-  # keep emitting the experimental ones unless OTEL_SEMCONV_STABILITY_OPT_IN asks
+  # the RPC conventions went stable in v1.45.0, and existing instrumentations
+  # keep emitting the experimental v1.37.0 ones unless OTEL_SEMCONV_STABILITY_OPT_IN asks
   # https://github.com/open-telemetry/semantic-conventions/blob/main/docs/non-normative/rpc-migration.md
 
   alias OpenTelemetry.SemConv.Incubating.RPCAttributes
@@ -58,8 +58,10 @@ defmodule OpentelemetryGrpc.SemConv do
     %{RPCAttributes.rpc_grpc_status_code() => status_code}
   end
 
+  # the conventions name a status code by its gRPC name, and fall back to the
+  # number when gRPC defines no name for it
   def status_code_attributes(:stable, status_code) do
-    %{:"rpc.status_code" => StatusCode.name(status_code)}
+    %{:"rpc.status_code" => stable_status_code(status_code)}
   end
 
   def status_code_attributes(:dup, status_code) do
@@ -67,5 +69,12 @@ defmodule OpentelemetryGrpc.SemConv do
       status_code_attributes(:experimental, status_code),
       status_code_attributes(:stable, status_code)
     )
+  end
+
+  defp stable_status_code(status_code) do
+    case StatusCode.name(status_code) do
+      "_OTHER" -> Integer.to_string(status_code)
+      name -> name
+    end
   end
 end
