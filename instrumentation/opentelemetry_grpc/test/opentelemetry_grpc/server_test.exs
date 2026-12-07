@@ -40,10 +40,16 @@ defmodule OpentelemetryGrpc.ServerTest do
 
     :application.start(:opentelemetry)
 
+    # the default tests expect the experimental conventions, whatever the
+    # environment the suite runs in asks for
+    opt_in = System.get_env("OTEL_SEMCONV_STABILITY_OPT_IN")
+    System.delete_env("OTEL_SEMCONV_STABILITY_OPT_IN")
+
     OpentelemetryGrpc.Server.setup()
 
     on_exit(fn ->
       for h <- :telemetry.list_handlers([]), do: :telemetry.detach(h.id)
+      restore_opt_in(opt_in)
     end)
 
     :ok
@@ -537,8 +543,8 @@ defmodule OpentelemetryGrpc.ServerTest do
   end
 
   defp opt_in_and_setup(opt_in) do
+    # the top-level setup restores the value the suite started with
     System.put_env("OTEL_SEMCONV_STABILITY_OPT_IN", opt_in)
-    on_exit(fn -> System.delete_env("OTEL_SEMCONV_STABILITY_OPT_IN") end)
 
     for h <- :telemetry.list_handlers([]), do: :telemetry.detach(h.id)
     OpentelemetryGrpc.Server.setup()
@@ -556,4 +562,7 @@ defmodule OpentelemetryGrpc.ServerTest do
     TestSupport.disconnect_client(channel)
     result
   end
+
+  defp restore_opt_in(nil), do: System.delete_env("OTEL_SEMCONV_STABILITY_OPT_IN")
+  defp restore_opt_in(opt_in), do: System.put_env("OTEL_SEMCONV_STABILITY_OPT_IN", opt_in)
 end
