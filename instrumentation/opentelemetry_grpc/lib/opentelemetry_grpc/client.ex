@@ -105,7 +105,8 @@ defmodule OpentelemetryGrpc.Client do
 
   # throw and exit carry no exception to record or name the error by, and the
   # thrown or exited term is arbitrary, so it does not describe the error either
-  defp record_client_exception(span_ctx, _metadata, _stability) do
+  defp record_client_exception(span_ctx, _metadata, stability) do
+    OpenTelemetry.Span.set_attributes(span_ctx, SemConv.missing_status_code_attributes(stability))
     OpenTelemetry.Span.set_attributes(span_ctx, %{ErrorAttributes.error_type() => "_OTHER"})
     OpenTelemetry.Span.set_status(span_ctx, OpenTelemetry.status(:error))
   end
@@ -131,14 +132,16 @@ defmodule OpentelemetryGrpc.Client do
   end
 
   # no status code came back, so the exception names and describes the error
-  defp record_client_span_result({:error, %error_struct{} = error}, _stability)
+  defp record_client_span_result({:error, %error_struct{} = error}, stability)
        when is_exception(error) do
+    Tracer.set_attributes(SemConv.missing_status_code_attributes(stability))
     Tracer.set_attributes(%{ErrorAttributes.error_type() => inspect(error_struct)})
     Tracer.set_status(OpenTelemetry.status(:error, Exception.message(error)))
   end
 
   # no status code came back and no exception names or describes the error
-  defp record_client_span_result({:error, error}, _stability) do
+  defp record_client_span_result({:error, error}, stability) do
+    Tracer.set_attributes(SemConv.missing_status_code_attributes(stability))
     Tracer.set_attributes(%{ErrorAttributes.error_type() => "_OTHER"})
     Tracer.set_status(:error, inspect(error))
   end

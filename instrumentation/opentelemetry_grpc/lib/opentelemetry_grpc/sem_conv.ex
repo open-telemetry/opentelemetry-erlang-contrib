@@ -71,6 +71,17 @@ defmodule OpentelemetryGrpc.SemConv do
     )
   end
 
+  # the stable conventions require a status code on every gRPC client span, so a
+  # call that failed before one came back records UNKNOWN, the status gRPC uses
+  # for errors that carry none; the experimental conventions never recorded a
+  # status code the server did not send, so they stay as they were
+  @spec missing_status_code_attributes(stability()) :: map()
+  def missing_status_code_attributes(:experimental), do: %{}
+
+  def missing_status_code_attributes(_stability) do
+    status_code_attributes(:stable, GRPC.Status.unknown())
+  end
+
   # a status that is not a number cannot be named or spelled out, and raising
   # here would detach the telemetry handler
   defp stable_status_code(status_code) when is_integer(status_code) do
