@@ -53,7 +53,7 @@ defmodule OpentelemetryGrpc.SemConv do
     )
   end
 
-  @spec status_code_attributes(stability(), non_neg_integer()) :: map()
+  @spec status_code_attributes(stability(), term()) :: map()
   def status_code_attributes(:experimental, status_code) do
     %{RPCAttributes.rpc_grpc_status_code() => status_code}
   end
@@ -71,10 +71,14 @@ defmodule OpentelemetryGrpc.SemConv do
     )
   end
 
-  defp stable_status_code(status_code) do
+  # a status that is not a number cannot be named or spelled out, and raising
+  # here would detach the telemetry handler
+  defp stable_status_code(status_code) when is_integer(status_code) do
     case StatusCode.name(status_code) do
       "_OTHER" -> Integer.to_string(status_code)
       name -> name
     end
   end
+
+  defp stable_status_code(_status_code), do: "_OTHER"
 end
