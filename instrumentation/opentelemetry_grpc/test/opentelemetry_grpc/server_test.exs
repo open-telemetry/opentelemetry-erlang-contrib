@@ -515,6 +515,71 @@ defmodule OpentelemetryGrpc.ServerTest do
       assert %{:"rpc.status_code" => "INTERNAL", :"error.type" => "INTERNAL"} =
                :otel_attributes.map(attributes)
     end
+
+    test "records the status code name and error type on a raised UNAVAILABLE", %{port: port} do
+      assert {:error, %GRPC.RPCError{status: 14}} = call_say_hello(port, "TriggerUnavailable")
+
+      assert_receive {:span, span(kind: :server, attributes: attributes, events: events)}
+
+      assert %{:"rpc.status_code" => "UNAVAILABLE", :"error.type" => "UNAVAILABLE"} =
+               :otel_attributes.map(attributes)
+
+      assert [event(name: :exception)] = :otel_events.list(events)
+    end
+
+    test "records UNKNOWN when the handler raises", %{port: port} do
+      assert {:error, %GRPC.RPCError{status: 2}} = call_say_hello(port, "TriggerException")
+
+      assert_receive {:span, span(kind: :server, attributes: attributes, events: events)}
+
+      assert %{:"rpc.status_code" => "UNKNOWN", :"error.type" => "UNKNOWN"} =
+               :otel_attributes.map(attributes)
+
+      assert [event(name: :exception)] = :otel_events.list(events)
+    end
+
+    test "records UNKNOWN when the handler throws", %{port: port} do
+      assert {:error, %GRPC.RPCError{status: 2}} = call_say_hello(port, "TriggerThrow")
+
+      assert_receive {:span, span(kind: :server, attributes: attributes)}
+
+      assert %{:"rpc.status_code" => "UNKNOWN", :"error.type" => "UNKNOWN"} =
+               :otel_attributes.map(attributes)
+    end
+  end
+
+  describe "OTEL_SEMCONV_STABILITY_OPT_IN=rpc/dup" do
+    setup do
+      opt_in_and_setup("rpc/dup")
+    end
+
+    test "records both the experimental and the stable attributes", %{port: port} do
+      assert {:ok, _response} = call_say_hello(port, "ServerTest")
+
+      assert_receive {:span, span(kind: :server, status: :undefined, attributes: attributes)}
+
+      assert :otel_attributes.map(attributes) == %{
+               :"rpc.system" => :grpc,
+               :"rpc.system.name" => "grpc",
+               :"rpc.service" => "testserver.v1.TestService",
+               :"rpc.method" => "testserver.v1.TestService/SayHello",
+               :"rpc.grpc.status_code" => 0,
+               :"rpc.status_code" => "OK",
+               :"network.protocol.name" => "http",
+               :"network.protocol.version" => "2",
+               :"network.transport" => "tcp",
+               "elixir.grpc.server_module" => "Elixir.OpentelemetryGrpc.Test.TestServer"
+             }
+    end
+
+    test "records UNKNOWN in both status codes when the handler raises", %{port: port} do
+      assert {:error, %GRPC.RPCError{status: 2}} = call_say_hello(port, "TriggerException")
+
+      assert_receive {:span, span(kind: :server, attributes: attributes)}
+
+      assert %{:"rpc.grpc.status_code" => 2, :"rpc.status_code" => "UNKNOWN"} =
+               :otel_attributes.map(attributes)
+    end
   end
 
   describe "OTEL_SEMCONV_STABILITY_OPT_IN with rpc/dup next to rpc" do

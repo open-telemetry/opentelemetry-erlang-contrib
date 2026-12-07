@@ -566,6 +566,127 @@ defmodule OpentelemetryGrpc.ClientTest do
 
       TestSupport.disconnect_client(channel)
     end
+
+    test "names a raised RPCError by its status code", %{port: port} do
+      channel =
+        connect_failing_client(port, fn ->
+          raise GRPC.RPCError, status: :unavailable, message: "Service unavailable"
+        end)
+
+      assert_raise GRPC.RPCError, fn ->
+        TestService.Stub.say_hello(channel, %HelloRequest{name: "ClientTest"})
+      end
+
+      assert_receive {:span, span(kind: :client, attributes: attributes)}
+
+      assert %{:"rpc.status_code" => "UNAVAILABLE", :"error.type" => "UNAVAILABLE"} =
+               :otel_attributes.map(attributes)
+
+      TestSupport.disconnect_client(channel)
+    end
+
+    test "records UNKNOWN when a raised exception left no status code", %{port: port} do
+      channel = connect_failing_client(port, fn -> raise ArgumentError, "boom" end)
+
+      assert_raise ArgumentError, fn ->
+        TestService.Stub.say_hello(channel, %HelloRequest{name: "ClientTest"})
+      end
+
+      assert_receive {:span, span(kind: :client, attributes: attributes, events: events)}
+
+      assert %{:"rpc.status_code" => "UNKNOWN", :"error.type" => "ArgumentError"} =
+               :otel_attributes.map(attributes)
+
+      assert [event(name: :exception)] = :otel_events.list(events)
+
+      TestSupport.disconnect_client(channel)
+    end
+
+    test "records UNKNOWN when a throw left no status code", %{port: port} do
+      channel = connect_failing_client(port, fn -> throw(:connection_gone) end)
+
+      assert catch_throw(TestService.Stub.say_hello(channel, %HelloRequest{name: "ClientTest"})) ==
+               :connection_gone
+
+      assert_receive {:span, span(kind: :client, attributes: attributes)}
+
+      assert %{:"rpc.status_code" => "UNKNOWN", :"error.type" => "_OTHER"} =
+               :otel_attributes.map(attributes)
+
+      TestSupport.disconnect_client(channel)
+    end
+
+    test "records UNKNOWN when a returned exception carries no status code", %{port: port} do
+      channel = connect_failing_client(port, fn -> {:error, %ArgumentError{message: "Foo"}} end)
+
+      assert {:error, %ArgumentError{}} =
+               TestService.Stub.say_hello(channel, %HelloRequest{name: "ClientTest"})
+
+      assert_receive {:span, span(kind: :client, attributes: attributes)}
+
+      assert %{:"rpc.status_code" => "UNKNOWN", :"error.type" => "ArgumentError"} =
+               :otel_attributes.map(attributes)
+
+      TestSupport.disconnect_client(channel)
+    end
+
+    test "records UNKNOWN when a returned error carries no status code", %{port: port} do
+      channel = connect_failing_client(port, fn -> {:error, :closed} end)
+
+      assert {:error, :closed} =
+               TestService.Stub.say_hello(channel, %HelloRequest{name: "ClientTest"})
+
+      assert_receive {:span, span(kind: :client, attributes: attributes)}
+
+      assert %{:"rpc.status_code" => "UNKNOWN", :"error.type" => "_OTHER"} =
+               :otel_attributes.map(attributes)
+
+      TestSupport.disconnect_client(channel)
+    end
+  end
+
+  describe "OTEL_SEMCONV_STABILITY_OPT_IN=rpc/dup" do
+    setup do
+      opt_in_and_setup("rpc/dup")
+    end
+
+    test "records both the experimental and the stable attributes", %{port: port} do
+      assert {:ok, _response} = call_say_hello(port, "ClientTest")
+
+      assert_receive {:span, span(kind: :client, status: :undefined, attributes: attributes)}
+
+      assert :otel_attributes.map(attributes) == %{
+               :"rpc.system" => :grpc,
+               :"rpc.system.name" => "grpc",
+               :"rpc.service" => "testserver.v1.TestService",
+               :"rpc.method" => "testserver.v1.TestService/SayHello",
+               :"rpc.grpc.status_code" => 0,
+               :"rpc.status_code" => "OK",
+               :"network.protocol.name" => "http",
+               :"network.protocol.version" => "2",
+               :"network.transport" => "tcp",
+               :"server.address" => "127.0.0.1",
+               :"server.port" => port
+             }
+    end
+
+    # the experimental conventions never recorded a status code the server did
+    # not send, so only the stable one gets UNKNOWN
+    test "records UNKNOWN only in the stable status code when none came back", %{port: port} do
+      channel = connect_failing_client(port, fn -> raise ArgumentError, "boom" end)
+
+      assert_raise ArgumentError, fn ->
+        TestService.Stub.say_hello(channel, %HelloRequest{name: "ClientTest"})
+      end
+
+      assert_receive {:span, span(kind: :client, attributes: attributes)}
+
+      attributes = :otel_attributes.map(attributes)
+      assert %{:"rpc.status_code" => "UNKNOWN"} = attributes
+      refute Map.has_key?(attributes, :"rpc.grpc.status_code")
+
+      TestSupport.disconnect_client(channel)
+    end
   end
 
   describe "OTEL_SEMCONV_STABILITY_OPT_IN with rpc/dup next to rpc" do
