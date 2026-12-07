@@ -87,10 +87,32 @@ OpentelemetryGrpc.setup(server: [span_relationship: :link])
 
 ### Semantic Conventions Stability
 
-The RPC semantic conventions are stable, but the spans keep the experimental attributes by default so existing dashboards keep working. Set `OTEL_SEMCONV_STABILITY_OPT_IN` before calling `setup/1` to migrate:
+The RPC semantic conventions are stable as of [v1.45.0](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/rpc/grpc.md), but the spans keep the experimental [v1.37.0](https://github.com/open-telemetry/semantic-conventions/blob/v1.37.0/docs/rpc/grpc.md) attributes by default so existing dashboards and alerts keep working. To migrate, set `OTEL_SEMCONV_STABILITY_OPT_IN` to a comma-separated list before calling `setup/1`. The value is read once, when the handlers are attached.
 
-- `rpc` emits only the stable attributes, such as `rpc.system.name`, `rpc.status_code` and the fully qualified `rpc.method`.
-- `rpc/dup` emits both. The two conventions share `rpc.method`, so it carries the stable, fully qualified value.
+- `rpc` emits the stable RPC attributes in place of the experimental ones.
+- `rpc/dup` emits both, so old and new queries can run side by side. It takes precedence over `rpc`.
+
+Attributes outside the RPC conventions, such as `network.protocol.name`, `network.protocol.version`, `server.address`, `server.port`, `error.type`, `elixir.grpc.server_module` and `elixir.grpc.endpoint_module`, are emitted the same way in every mode.
+
+The stable conventions change these attributes:
+
+| Experimental (default) | Stable (`rpc`) |
+| --- | --- |
+| `rpc.system` (`grpc`) | `rpc.system.name` (`"grpc"`) |
+| `rpc.service` (`my.pkg.Greeter`) | Removed, the service is part of `rpc.method` |
+| `rpc.method` (`SayHello`) | `rpc.method` (`my.pkg.Greeter/SayHello`) |
+| `rpc.grpc.status_code`, an integer (`0`) | `rpc.status_code`, a string (`"OK"`) |
+| `network.transport` (`tcp`) | Removed |
+
+With `rpc` or `rpc/dup`, a client call that fails before the server sends a status code records `rpc.status_code` as `"UNKNOWN"`, because the stable conventions require it on every client span. A status code gRPC has no name for is recorded as its number, such as `"100"`.
+
+Both conventions use the `rpc.method` key, so with `rpc/dup` it carries the stable `Service/Method` value and the bare method name is no longer emitted. Before enabling `rpc/dup`, move any query that filters on `rpc.method` with a bare method name, such as `rpc.service = "my.pkg.Greeter" AND rpc.method = "SayHello"`, to the fully qualified value.
+
+`error.type` is set only when a call fails, to one of:
+
+- the gRPC status code name, such as `UNAVAILABLE`, when a status code came back,
+- the exception module, such as `ArgumentError`, when a client call failed with an exception before a status code came back,
+- `_OTHER` otherwise, for example for a throw, an exit or a status code gRPC has no name for.
 
 ## Context Propagation
 

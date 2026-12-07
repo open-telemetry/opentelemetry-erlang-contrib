@@ -28,6 +28,10 @@ defmodule OpentelemetryGrpc.Client do
   @doc """
   Set up telemetry handlers for gRPC client events.
 
+  The `OTEL_SEMCONV_STABILITY_OPT_IN` environment variable picks the semantic
+  conventions the spans follow, and is read once, when this function runs. See
+  the "Semantic Conventions Stability" section of the README.
+
   ## Examples
 
       # Basic setup

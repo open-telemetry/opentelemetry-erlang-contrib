@@ -55,6 +55,10 @@ defmodule OpentelemetryGrpc.Server do
   @doc """
   Set up telemetry handlers for gRPC server events.
 
+  The `OTEL_SEMCONV_STABILITY_OPT_IN` environment variable picks the semantic
+  conventions the spans follow, and is read once, when this function runs. See
+  the "Semantic Conventions Stability" section of the README.
+
   ## Options
 
   #{NimbleOptions.docs(@nimble_options_schema)}
