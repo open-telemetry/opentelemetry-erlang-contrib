@@ -546,6 +546,20 @@ defmodule OpentelemetryGrpc.ClientTest do
       assert %{:"rpc.status_code" => "NOT_FOUND", :"error.type" => "NOT_FOUND"} =
                :otel_attributes.map(attributes)
     end
+
+    test "records a status code grpc has no name for by its number", %{port: port} do
+      channel = connect_failing_client(port, fn -> {:error, %GRPC.RPCError{status: 100}} end)
+
+      assert {:error, %GRPC.RPCError{status: 100}} =
+               TestService.Stub.say_hello(channel, %HelloRequest{name: "ClientTest"})
+
+      assert_receive {:span, span(kind: :client, attributes: attributes)}
+
+      assert %{:"rpc.status_code" => "100", :"error.type" => "_OTHER"} =
+               :otel_attributes.map(attributes)
+
+      TestSupport.disconnect_client(channel)
+    end
   end
 
   describe "OTEL_SEMCONV_STABILITY_OPT_IN with rpc/dup next to rpc" do
