@@ -733,4 +733,43 @@ defmodule OpentelemetryEctoTest do
                       name: "SELECT users"
                     )}
   end
+
+  test "traces repos configured with endpoints instead of hostname" do
+    prefix = [:opentelemetry_ecto, :endpoints_test_repo]
+    setup_instrumentation(event_prefix: prefix)
+
+    start_supervised!(
+      {OpentelemetryEcto.EndpointsTestRepo,
+       username: "postgres", password: "postgres", database: "opentelemetry_ecto_test", endpoints: [{"localhost", 5432}]}
+    )
+
+    OpentelemetryEcto.EndpointsTestRepo.all(User)
+
+    assert_receive {:span, span(name: "SELECT users", attributes: attributes, kind: :client)}
+
+    attrs = :otel_attributes.map(attributes)
+
+    assert attrs[DBAttributes.db_namespace()] == "opentelemetry_ecto_test"
+
+    refute Map.has_key?(attrs, ServerAttributes.server_address()),
+           "the server is chosen per connection, so no single address is reported"
+  end
+
+  test "does not retain repo credentials" do
+    prefix = [:opentelemetry_ecto, :endpoints_test_repo]
+    setup_instrumentation(event_prefix: prefix)
+    password = "otel-ecto-password-sentinel"
+
+    # Nothing listens on this endpoint, so the fake password is never sent.
+    start_supervised!(
+      {OpentelemetryEcto.EndpointsTestRepo,
+       username: "postgres",
+       password: password,
+       database: "opentelemetry_ecto_test",
+       endpoints: [{"localhost", 1}],
+       pool_size: 1}
+    )
+
+    refute inspect(:persistent_term.get(), limit: :infinity) =~ password
+  end
 end

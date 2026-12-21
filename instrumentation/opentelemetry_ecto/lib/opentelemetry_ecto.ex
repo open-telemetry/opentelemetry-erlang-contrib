@@ -258,13 +258,20 @@ defmodule OpentelemetryEcto do
 
     if config.repo_metadata_storage == :persistent_term do
       term = :persistent_term.get(:otel_ecto, %{repo_meta: %{}})
-      updated_term = %{repo_meta: Map.put(term.repo_meta, key, Map.new(meta.opts))}
+      updated_term = %{repo_meta: Map.put(term.repo_meta, key, repo_metadata(meta.opts))}
       :persistent_term.put(:otel_ecto, updated_term)
     else
       tid = get_meta_table()
 
-      :ets.insert(tid, {key, Map.new(meta.opts)})
+      :ets.insert(tid, {key, repo_metadata(meta.opts)})
     end
+  end
+
+  # Keep only what spans need so credentials never sit in global storage.
+  defp repo_metadata(opts) do
+    opts
+    |> Keyword.take([:database, :hostname, :port])
+    |> Map.new()
   end
 
   @doc false
@@ -358,7 +365,10 @@ defmodule OpentelemetryEcto do
         Map.put(attrs, ServerAttributes.server_address(), repo_config.database)
 
       _ ->
-        Map.put(attrs, ServerAttributes.server_address(), repo_config.hostname)
+        case Map.get(repo_config, :hostname) do
+          nil -> attrs
+          hostname -> Map.put(attrs, ServerAttributes.server_address(), hostname)
+        end
     end
   end
 
