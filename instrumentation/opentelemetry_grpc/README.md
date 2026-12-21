@@ -56,6 +56,8 @@ For context propagation in client requests, add the interceptor to your gRPC cha
 MyService.Stub.my_method(channel, request)
 ```
 
+A client span for a server streaming call ends when the stream opens, because that is when gRPC reports the call as finished. It carries no status code and no span status, since the final status only arrives in the trailers while the stream is consumed.
+
 ### Server Instrumentation
 
 To instrument only gRPC server requests:

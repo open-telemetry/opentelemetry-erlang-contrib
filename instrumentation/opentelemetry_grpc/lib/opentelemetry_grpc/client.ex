@@ -77,7 +77,7 @@ defmodule OpentelemetryGrpc.Client do
   def handle_event([:grpc, :client, :rpc, :stop], _measurements, metadata, config) do
     OpentelemetryTelemetry.set_current_telemetry_span(@grpc_client_tracer_id, metadata)
 
-    record_client_span_result(metadata.result, SemConv.from_config(config))
+    record_client_stop_result(metadata.result, metadata.stream, SemConv.from_config(config))
 
     OpentelemetryTelemetry.end_telemetry_span(@grpc_client_tracer_id, metadata)
   end
@@ -87,6 +87,16 @@ defmodule OpentelemetryGrpc.Client do
     span_ctx = OpentelemetryTelemetry.set_current_telemetry_span(@grpc_client_tracer_id, metadata)
     record_client_exception(span_ctx, metadata, SemConv.from_config(config))
     OpentelemetryTelemetry.end_telemetry_span(@grpc_client_tracer_id, metadata)
+  end
+
+  # the call returns as soon as the stream opens, so the final status code is
+  # still unknown and only arrives in the trailers while the caller enumerates
+  defp record_client_stop_result(result, %{server_stream: true}, _stability)
+       when is_tuple(result) and elem(result, 0) == :ok,
+       do: :ok
+
+  defp record_client_stop_result(result, _stream, stability) do
+    record_client_span_result(result, stability)
   end
 
   # a raised RPCError carries the status code, which names the error like a returned one
