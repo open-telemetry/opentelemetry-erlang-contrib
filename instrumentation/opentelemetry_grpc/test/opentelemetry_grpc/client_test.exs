@@ -393,6 +393,81 @@ defmodule OpentelemetryGrpc.ClientTest do
       assert %{:"error.type" => "_OTHER"} = :otel_attributes.map(attributes)
     end
 
+    test "records no status code when a server streaming call returns the stream" do
+      stream = %{
+        service_name: "testserver.v1.TestService",
+        method_name: "SayHello",
+        server_stream: true,
+        channel: %{host: "127.0.0.1", port: @test_port}
+      }
+
+      :telemetry.execute([:grpc, :client, :rpc, :start], %{}, %{stream: stream})
+
+      :telemetry.execute([:grpc, :client, :rpc, :stop], %{}, %{
+        stream: stream,
+        result: {:ok, Stream.map([], & &1)}
+      })
+
+      assert_receive {:span,
+                      span(
+                        name: "testserver.v1.TestService/SayHello",
+                        kind: :client,
+                        status: :undefined,
+                        attributes: attributes
+                      )}
+
+      # the final status only arrives in the trailers, after the span ended
+      attributes = :otel_attributes.map(attributes)
+      refute Map.has_key?(attributes, :"rpc.grpc.status_code")
+      refute Map.has_key?(attributes, :"error.type")
+    end
+
+    test "records no status code when a server streaming call returns the stream with headers" do
+      stream = %{
+        service_name: "testserver.v1.TestService",
+        method_name: "SayHello",
+        server_stream: true,
+        channel: %{host: "127.0.0.1", port: @test_port}
+      }
+
+      :telemetry.execute([:grpc, :client, :rpc, :start], %{}, %{stream: stream})
+
+      :telemetry.execute([:grpc, :client, :rpc, :stop], %{}, %{
+        stream: stream,
+        result: {:ok, Stream.map([], & &1), %{headers: %{}}}
+      })
+
+      assert_receive {:span, span(kind: :client, status: :undefined, attributes: attributes)}
+
+      refute Map.has_key?(:otel_attributes.map(attributes), :"rpc.grpc.status_code")
+    end
+
+    test "records an error when a server streaming call fails to open" do
+      stream = %{
+        service_name: "testserver.v1.TestService",
+        method_name: "SayHello",
+        server_stream: true,
+        channel: %{host: "127.0.0.1", port: @test_port}
+      }
+
+      :telemetry.execute([:grpc, :client, :rpc, :start], %{}, %{stream: stream})
+
+      :telemetry.execute([:grpc, :client, :rpc, :stop], %{}, %{
+        stream: stream,
+        result: {:error, %GRPC.RPCError{status: 14, message: "Service unavailable"}}
+      })
+
+      assert_receive {:span,
+                      span(
+                        kind: :client,
+                        status: {:status, :error, "Service unavailable"},
+                        attributes: attributes
+                      )}
+
+      assert %{:"rpc.grpc.status_code" => 14, :"error.type" => "UNAVAILABLE"} =
+               :otel_attributes.map(attributes)
+    end
+
     test "records a status code grpc has no name for without crashing", %{port: port} do
       channel = connect_failing_client(port, fn -> {:error, %GRPC.RPCError{status: 100}} end)
 
@@ -579,6 +654,50 @@ defmodule OpentelemetryGrpc.ClientTest do
 
       assert %{:"rpc.status_code" => "NOT_FOUND", :"error.type" => "NOT_FOUND"} =
                :otel_attributes.map(attributes)
+    end
+
+    test "does not record a status code for a server streaming call" do
+      stream = %{
+        service_name: "testserver.v1.TestService",
+        method_name: "SayHello",
+        server_stream: true,
+        channel: %{host: "127.0.0.1", port: @test_port}
+      }
+
+      :telemetry.execute([:grpc, :client, :rpc, :start], %{}, %{stream: stream})
+
+      :telemetry.execute([:grpc, :client, :rpc, :stop], %{}, %{
+        stream: stream,
+        result: {:ok, Stream.map([], & &1)}
+      })
+
+      assert_receive {:span, span(kind: :client, status: :undefined, attributes: attributes)}
+
+      attributes = :otel_attributes.map(attributes)
+      refute Map.has_key?(attributes, :"rpc.status_code")
+      refute Map.has_key?(attributes, :"error.type")
+    end
+
+    test "does not record a status code for a server streaming call with headers" do
+      stream = %{
+        service_name: "testserver.v1.TestService",
+        method_name: "SayHello",
+        server_stream: true,
+        channel: %{host: "127.0.0.1", port: @test_port}
+      }
+
+      :telemetry.execute([:grpc, :client, :rpc, :start], %{}, %{stream: stream})
+
+      :telemetry.execute([:grpc, :client, :rpc, :stop], %{}, %{
+        stream: stream,
+        result: {:ok, Stream.map([], & &1), %{headers: %{}}}
+      })
+
+      assert_receive {:span, span(kind: :client, status: :undefined, attributes: attributes)}
+
+      attributes = :otel_attributes.map(attributes)
+      refute Map.has_key?(attributes, :"rpc.status_code")
+      refute Map.has_key?(attributes, :"error.type")
     end
 
     test "records a status code grpc has no name for by its number", %{port: port} do
