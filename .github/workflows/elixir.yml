@@ -20,8 +20,12 @@ concurrency:
 jobs:
   test-matrix:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read # required for reading pull request files and labels
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
+      labels: ${{ steps.labels.outputs.labels }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,10 +35,23 @@ jobs:
         run: |
           matrixStringifiedObject="$(jq -c . .github/elixir-test-matrix.json)"
           echo "matrix=$matrixStringifiedObject" >> $GITHUB_OUTPUT
+      - name: Resolve labels
+        id: labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -n "$PR_NUMBER" ]; then
+            labels="$(.github/scripts/ci-labels.sh)"
+          else
+            labels='[]'
+          fi
+          echo "labels=$labels" >> "$GITHUB_OUTPUT"
 
   opentelemetry-bandit:
     needs: [test-matrix]
-    if: (contains(github.event.pull_request.labels.*.name, 'elixir') && contains(github.event.pull_request.labels.*.name, 'opentelemetry_bandit'))
+    if: (contains(fromJSON(needs.test-matrix.outputs.labels), 'elixir') && contains(fromJSON(needs.test-matrix.outputs.labels), 'opentelemetry_bandit'))
     env:
       app: "opentelemetry_bandit"
     defaults:
@@ -77,7 +94,7 @@ jobs:
 
   opentelemetry-broadway:
     needs: [test-matrix]
-    if: (contains(github.event.pull_request.labels.*.name, 'elixir') && contains(github.event.pull_request.labels.*.name, 'opentelemetry_broadway'))
+    if: (contains(fromJSON(needs.test-matrix.outputs.labels), 'elixir') && contains(fromJSON(needs.test-matrix.outputs.labels), 'opentelemetry_broadway'))
     env:
       app: "opentelemetry_broadway"
     defaults:
@@ -118,7 +135,7 @@ jobs:
 
   opentelemetry-dataloader:
     needs: [test-matrix]
-    if: (contains(github.event.pull_request.labels.*.name, 'elixir') && contains(github.event.pull_request.labels.*.name, 'opentelemetry_dataloader'))
+    if: (contains(fromJSON(needs.test-matrix.outputs.labels), 'elixir') && contains(fromJSON(needs.test-matrix.outputs.labels), 'opentelemetry_dataloader'))
     env:
       app: "opentelemetry_dataloader"
     defaults:
@@ -169,7 +186,7 @@ jobs:
 
   opentelemetry-ecto:
     needs: [test-matrix]
-    if: (contains(github.event.pull_request.labels.*.name, 'elixir') && contains(github.event.pull_request.labels.*.name, 'opentelemetry_ecto'))
+    if: (contains(fromJSON(needs.test-matrix.outputs.labels), 'elixir') && contains(fromJSON(needs.test-matrix.outputs.labels), 'opentelemetry_ecto'))
     env:
       app: "opentelemetry_ecto"
     defaults:
@@ -244,7 +261,7 @@ jobs:
 
   opentelemetry-finch:
     needs: [test-matrix]
-    if: (contains(github.event.pull_request.labels.*.name, 'elixir') && contains(github.event.pull_request.labels.*.name, 'opentelemetry_finch'))
+    if: (contains(fromJSON(needs.test-matrix.outputs.labels), 'elixir') && contains(fromJSON(needs.test-matrix.outputs.labels), 'opentelemetry_finch'))
     env:
       app: "opentelemetry_finch"
     defaults:
@@ -285,7 +302,7 @@ jobs:
 
   opentelemetry-grpc:
     needs: [test-matrix]
-    if: (contains(github.event.pull_request.labels.*.name, 'elixir') && contains(github.event.pull_request.labels.*.name, 'opentelemetry_grpc'))
+    if: (contains(fromJSON(needs.test-matrix.outputs.labels), 'elixir') && contains(fromJSON(needs.test-matrix.outputs.labels), 'opentelemetry_grpc'))
     env:
       app: "opentelemetry_grpc"
       GRPC_VERSION: ${{ matrix.grpc_version }}
@@ -333,7 +350,7 @@ jobs:
 
   opentelemetry-httpoison:
     needs: [test-matrix]
-    if: (contains(github.event.pull_request.labels.*.name, 'elixir') && contains(github.event.pull_request.labels.*.name, 'opentelemetry_httpoison'))
+    if: (contains(fromJSON(needs.test-matrix.outputs.labels), 'elixir') && contains(fromJSON(needs.test-matrix.outputs.labels), 'opentelemetry_httpoison'))
     env:
       app: "opentelemetry_httpoison"
     defaults:
@@ -374,7 +391,7 @@ jobs:
 
   opentelemetry-absinthe:
     needs: [test-matrix]
-    if: (contains(github.event.pull_request.labels.*.name, 'elixir') && contains(github.event.pull_request.labels.*.name, 'opentelemetry_absinthe'))
+    if: (contains(fromJSON(needs.test-matrix.outputs.labels), 'elixir') && contains(fromJSON(needs.test-matrix.outputs.labels), 'opentelemetry_absinthe'))
     env:
       app: "opentelemetry_absinthe"
     defaults:
@@ -415,7 +432,7 @@ jobs:
 
   opentelemetry-nebulex:
     needs: [test-matrix]
-    if: (contains(github.event.pull_request.labels.*.name, 'elixir') && contains(github.event.pull_request.labels.*.name, 'opentelemetry_nebulex'))
+    if: (contains(fromJSON(needs.test-matrix.outputs.labels), 'elixir') && contains(fromJSON(needs.test-matrix.outputs.labels), 'opentelemetry_nebulex'))
     env:
       app: "opentelemetry_nebulex"
       NEBULEX_VERSION: ${{ matrix.nebulex_version }}
@@ -463,7 +480,7 @@ jobs:
 
   opentelemetry-oban:
     needs: [test-matrix]
-    if: (contains(github.event.pull_request.labels.*.name, 'elixir') && contains(github.event.pull_request.labels.*.name, 'opentelemetry_oban'))
+    if: (contains(fromJSON(needs.test-matrix.outputs.labels), 'elixir') && contains(fromJSON(needs.test-matrix.outputs.labels), 'opentelemetry_oban'))
     env:
       app: "opentelemetry_oban"
     defaults:
@@ -513,7 +530,7 @@ jobs:
 
   opentelemetry-phoenix:
     needs: [test-matrix]
-    if: (contains(github.event.pull_request.labels.*.name, 'elixir') && contains(github.event.pull_request.labels.*.name, 'opentelemetry_phoenix'))
+    if: (contains(fromJSON(needs.test-matrix.outputs.labels), 'elixir') && contains(fromJSON(needs.test-matrix.outputs.labels), 'opentelemetry_phoenix'))
     env:
       app: "opentelemetry_phoenix"
     defaults:
@@ -554,7 +571,7 @@ jobs:
 
   opentelemetry-redix:
     needs: [test-matrix]
-    if: (contains(github.event.pull_request.labels.*.name, 'elixir') && contains(github.event.pull_request.labels.*.name, 'opentelemetry_redix'))
+    if: (contains(fromJSON(needs.test-matrix.outputs.labels), 'elixir') && contains(fromJSON(needs.test-matrix.outputs.labels), 'opentelemetry_redix'))
     env:
       app: "opentelemetry_redix"
     defaults:
@@ -599,7 +616,7 @@ jobs:
 
   opentelemetry-req:
     needs: [test-matrix]
-    if: (contains(github.event.pull_request.labels.*.name, 'elixir') && contains(github.event.pull_request.labels.*.name, 'opentelemetry_req'))
+    if: (contains(fromJSON(needs.test-matrix.outputs.labels), 'elixir') && contains(fromJSON(needs.test-matrix.outputs.labels), 'opentelemetry_req'))
     env:
       app: "opentelemetry_req"
     defaults:
@@ -640,7 +657,7 @@ jobs:
 
   opentelemetry-sqlcommenter:
     needs: [test-matrix]
-    if: (contains(github.event.pull_request.labels.*.name, 'elixir') && contains(github.event.pull_request.labels.*.name, 'opentelemetry_sqlcommenter'))
+    if: (contains(fromJSON(needs.test-matrix.outputs.labels), 'elixir') && contains(fromJSON(needs.test-matrix.outputs.labels), 'opentelemetry_sqlcommenter'))
     env:
       app: "opentelemetry_sqlcommenter"
     defaults:
@@ -681,7 +698,7 @@ jobs:
 
   opentelemetry-telemetry:
     needs: [test-matrix]
-    if: (contains(github.event.pull_request.labels.*.name, 'elixir') && contains(github.event.pull_request.labels.*.name, 'opentelemetry_telemetry'))
+    if: (contains(fromJSON(needs.test-matrix.outputs.labels), 'elixir') && contains(fromJSON(needs.test-matrix.outputs.labels), 'opentelemetry_telemetry'))
     env:
       app: "opentelemetry_telemetry"
     defaults:
@@ -722,7 +739,7 @@ jobs:
 
   opentelemetry-process-propagator:
     needs: [test-matrix]
-    if: (contains(github.event.pull_request.labels.*.name, 'elixir') && contains(github.event.pull_request.labels.*.name, 'opentelemetry_process_propagator'))
+    if: (contains(fromJSON(needs.test-matrix.outputs.labels), 'elixir') && contains(fromJSON(needs.test-matrix.outputs.labels), 'opentelemetry_process_propagator'))
     env:
       app: "opentelemetry_process_propagator"
     defaults:
@@ -763,7 +780,7 @@ jobs:
 
   opentelemetry-tesla:
     needs: [test-matrix]
-    if: (contains(github.event.pull_request.labels.*.name, 'elixir') && contains(github.event.pull_request.labels.*.name, 'opentelemetry_tesla'))
+    if: (contains(fromJSON(needs.test-matrix.outputs.labels), 'elixir') && contains(fromJSON(needs.test-matrix.outputs.labels), 'opentelemetry_tesla'))
     env:
       app: "opentelemetry_tesla"
     defaults:
@@ -804,7 +821,7 @@ jobs:
 
   opentelemetry-xandra:
     needs: [test-matrix]
-    if: (contains(github.event.pull_request.labels.*.name, 'elixir') && contains(github.event.pull_request.labels.*.name, 'opentelemetry_xandra'))
+    if: (contains(fromJSON(needs.test-matrix.outputs.labels), 'elixir') && contains(fromJSON(needs.test-matrix.outputs.labels), 'opentelemetry_xandra'))
     env:
       app: "opentelemetry_xandra"
     defaults:
@@ -856,7 +873,7 @@ jobs:
 
   opentelemetry-commanded:
     needs: [test-matrix]
-    if: (contains(github.event.pull_request.labels.*.name, 'elixir') && contains(github.event.pull_request.labels.*.name, 'opentelemetry_commanded'))
+    if: (contains(fromJSON(needs.test-matrix.outputs.labels), 'elixir') && contains(fromJSON(needs.test-matrix.outputs.labels), 'opentelemetry_commanded'))
     env:
       app: "opentelemetry_commanded"
     defaults:
