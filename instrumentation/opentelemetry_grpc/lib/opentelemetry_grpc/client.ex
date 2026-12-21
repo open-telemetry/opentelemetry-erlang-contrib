@@ -167,6 +167,12 @@ defmodule OpentelemetryGrpc.Client do
     Map.put(attrs, ServerAttributes.server_address(), host)
   end
 
+  # unix socket channels carry the socket path as the host
+  defp maybe_add_server_address(attrs, %{channel: %{host: {:local, path}}})
+       when is_binary(path) do
+    Map.put(attrs, ServerAttributes.server_address(), path)
+  end
+
   defp maybe_add_server_address(attrs, _), do: attrs
 
   defp maybe_add_server_port(attrs, %{channel: %{port: port}})
