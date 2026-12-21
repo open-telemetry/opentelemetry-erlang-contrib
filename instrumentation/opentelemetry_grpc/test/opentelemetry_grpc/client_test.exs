@@ -468,6 +468,26 @@ defmodule OpentelemetryGrpc.ClientTest do
                :otel_attributes.map(attributes)
     end
 
+    test "records the unix socket path as the server address" do
+      stream = %{
+        service_name: "testserver.v1.TestService",
+        method_name: "SayHello",
+        channel: %{host: {:local, "/tmp/test.sock"}, port: 0}
+      }
+
+      :telemetry.execute([:grpc, :client, :rpc, :start], %{}, %{stream: stream})
+
+      :telemetry.execute([:grpc, :client, :rpc, :stop], %{}, %{stream: stream, result: {:ok, %{}}})
+
+      assert_receive {:span, span(kind: :client, attributes: attributes)}
+
+      attributes = :otel_attributes.map(attributes)
+
+      assert %{:"server.address" => "/tmp/test.sock"} = attributes
+
+      refute Map.has_key?(attributes, :"server.port")
+    end
+
     test "records a status code grpc has no name for without crashing", %{port: port} do
       channel = connect_failing_client(port, fn -> {:error, %GRPC.RPCError{status: 100}} end)
 
