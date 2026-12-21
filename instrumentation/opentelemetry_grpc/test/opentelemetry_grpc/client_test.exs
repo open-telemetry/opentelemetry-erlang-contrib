@@ -488,6 +488,23 @@ defmodule OpentelemetryGrpc.ClientTest do
       refute Map.has_key?(attributes, :"server.port")
     end
 
+    test "records unix as the network transport of a unix socket channel" do
+      stream = %{
+        service_name: "testserver.v1.TestService",
+        method_name: "SayHello",
+        channel: %{host: {:local, "/tmp/test.sock"}, port: 0}
+      }
+
+      :telemetry.execute([:grpc, :client, :rpc, :start], %{}, %{stream: stream})
+
+      :telemetry.execute([:grpc, :client, :rpc, :stop], %{}, %{stream: stream, result: {:ok, %{}}})
+
+      assert_receive {:span, span(kind: :client, attributes: attributes)}
+
+      attributes = :otel_attributes.map(attributes)
+      assert %{:"network.transport" => "unix"} = attributes
+    end
+
     test "records a status code grpc has no name for without crashing", %{port: port} do
       channel = connect_failing_client(port, fn -> {:error, %GRPC.RPCError{status: 100}} end)
 
@@ -718,6 +735,25 @@ defmodule OpentelemetryGrpc.ClientTest do
       attributes = :otel_attributes.map(attributes)
       refute Map.has_key?(attributes, :"rpc.status_code")
       refute Map.has_key?(attributes, :"error.type")
+    end
+
+    test "records no network transport for a unix socket channel" do
+      stream = %{
+        service_name: "testserver.v1.TestService",
+        method_name: "SayHello",
+        channel: %{host: {:local, "/tmp/test.sock"}, port: 0}
+      }
+
+      :telemetry.execute([:grpc, :client, :rpc, :start], %{}, %{stream: stream})
+
+      :telemetry.execute([:grpc, :client, :rpc, :stop], %{}, %{stream: stream, result: {:ok, %{}}})
+
+      assert_receive {:span, span(kind: :client, attributes: attributes)}
+
+      attributes = :otel_attributes.map(attributes)
+      assert %{:"server.address" => "/tmp/test.sock"} = attributes
+      refute Map.has_key?(attributes, :"server.port")
+      refute Map.has_key?(attributes, :"network.transport")
     end
 
     test "records a status code grpc has no name for by its number", %{port: port} do
