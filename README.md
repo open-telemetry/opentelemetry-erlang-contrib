@@ -40,6 +40,10 @@ OpenTelemetry can collect tracing data using instrumentation. Vendors/Users can 
 - [opentelemetry-ecto](https://github.com/open-telemetry/opentelemetry-erlang-contrib/tree/main/instrumentation/opentelemetry_ecto)
 - [opentelemetry-req](https://github.com/open-telemetry/opentelemetry-erlang-contrib/tree/main/instrumentation/opentelemetry_req)
 
+## Resource detectors
+
+- [Google Compute Engine](utilities/opentelemetry_resource_detector_gcp)
+
 ## Supported Runtimes
 
 OpenTelemetry Contribution libraries are verified to support the last 3 OTP versions
