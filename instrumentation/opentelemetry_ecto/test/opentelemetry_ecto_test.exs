@@ -754,4 +754,22 @@ defmodule OpentelemetryEctoTest do
     refute Map.has_key?(attrs, ServerAttributes.server_address()),
            "the server is chosen per connection, so no single address is reported"
   end
+
+  test "does not retain repo credentials" do
+    prefix = [:opentelemetry_ecto, :endpoints_test_repo]
+    setup_instrumentation(event_prefix: prefix)
+    password = "otel-ecto-password-sentinel"
+
+    # Nothing listens on this endpoint, so the fake password is never sent.
+    start_supervised!(
+      {OpentelemetryEcto.EndpointsTestRepo,
+       username: "postgres",
+       password: password,
+       database: "opentelemetry_ecto_test",
+       endpoints: [{"localhost", 1}],
+       pool_size: 1}
+    )
+
+    refute inspect(:persistent_term.get(), limit: :infinity) =~ password
+  end
 end
