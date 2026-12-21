@@ -358,7 +358,10 @@ defmodule OpentelemetryEcto do
         Map.put(attrs, ServerAttributes.server_address(), repo_config.database)
 
       _ ->
-        Map.put(attrs, ServerAttributes.server_address(), repo_config.hostname)
+        case Map.get(repo_config, :hostname) do
+          nil -> attrs
+          hostname -> Map.put(attrs, ServerAttributes.server_address(), hostname)
+        end
     end
   end
 
