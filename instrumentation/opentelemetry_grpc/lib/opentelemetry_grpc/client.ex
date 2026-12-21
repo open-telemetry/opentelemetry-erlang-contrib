@@ -66,6 +66,7 @@ defmodule OpentelemetryGrpc.Client do
       })
       |> maybe_add_server_address(metadata.stream)
       |> maybe_add_server_port(metadata.stream)
+      |> maybe_set_unix_transport(metadata.stream)
 
     OpentelemetryTelemetry.start_telemetry_span(@grpc_client_tracer_id, span_name, metadata, %{
       kind: :client,
@@ -181,4 +182,12 @@ defmodule OpentelemetryGrpc.Client do
   end
 
   defp maybe_add_server_port(attrs, _), do: attrs
+
+  # only override a transport the conventions set, since the stable ones have none
+  defp maybe_set_unix_transport(attrs, %{channel: %{host: {:local, _path}}}) do
+    key = NetworkAttributes.network_transport()
+    if Map.has_key?(attrs, key), do: Map.put(attrs, key, "unix"), else: attrs
+  end
+
+  defp maybe_set_unix_transport(attrs, _), do: attrs
 end
