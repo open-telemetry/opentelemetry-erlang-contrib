@@ -24,6 +24,7 @@ defmodule OpentelemetryGrpc.Client do
   ]
 
   @status_code_ok GRPC.Status.ok()
+  @network_transport NetworkAttributes.network_transport()
 
   @doc """
   Set up telemetry handlers for gRPC client events.
@@ -184,9 +185,11 @@ defmodule OpentelemetryGrpc.Client do
   defp maybe_add_server_port(attrs, _), do: attrs
 
   # only override a transport the conventions set, since the stable ones have none
-  defp maybe_set_unix_transport(attrs, %{channel: %{host: {:local, _path}}}) do
-    key = NetworkAttributes.network_transport()
-    if Map.has_key?(attrs, key), do: Map.put(attrs, key, "unix"), else: attrs
+  defp maybe_set_unix_transport(
+         %{@network_transport => _} = attrs,
+         %{channel: %{host: {:local, _path}}}
+       ) do
+    %{attrs | @network_transport => "unix"}
   end
 
   defp maybe_set_unix_transport(attrs, _), do: attrs
