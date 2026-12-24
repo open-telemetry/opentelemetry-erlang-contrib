@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+* Parse IPv6 addresses in `x-forwarded-for`
+
 ## v0.2.0
 
 ### Breaking

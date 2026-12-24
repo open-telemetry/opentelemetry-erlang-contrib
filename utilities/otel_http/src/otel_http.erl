@@ -334,46 +334,25 @@ update_group(Key, Value, Acc) ->
 extract_ip_port(IpStr) when is_binary(IpStr) ->
     extract_ip_port(binary_to_list(IpStr));
 extract_ip_port(IpStr) when is_list(IpStr) ->
-    case re:split(IpStr, "[\]\[/\/\"]", [{return, list}, trim]) of
-        [[], [], Ip] ->
-            case inet:parse_ipv6strict_address(Ip) of
-                {ok, IpV6} ->
-                    {list_to_binary(inet:ntoa(IpV6)), undefined};
-                _ ->
-                    {undefined, undefined}
-            end;
-        [[], [], Ip, Port] ->
-            case inet:parse_ipv6strict_address(Ip) of
-                {ok, IpV6} ->
-                    {list_to_binary(inet:ntoa(IpV6)), extract_port(string:trim(Port, leading, ":"))};
-                _ ->
-                    {undefined, undefined}
-            end;
-        [IpV4Str] ->
-            [LeftMostIpV4Str | _] = string:split(IpV4Str, <<",">>),
-            case string:split(LeftMostIpV4Str, ":") of
-                [Ip, Port] ->
-                    case inet:parse_ipv4strict_address(Ip) of
-                        {ok, IpV4} ->
-                            {list_to_binary(inet:ntoa(IpV4)), extract_port(Port)};
-                        _ ->
-                            {undefined, undefined}
-                    end;
-                [Ip] ->
-                    case inet:parse_ipv4strict_address(Ip) of
-                        {ok, IpV4} ->
-                            {list_to_binary(inet:ntoa(IpV4)), undefined};
-                        _ ->
-                            {undefined, undefined}
-                    end;
-                _ ->
-                    {undefined, undefined}
-            end;
-        _Other ->
-            {undefined, undefined}
+    [LeftMost | _] = string:split(IpStr, ","),
+    {Ip, Port} = split_ip_port(string:trim(LeftMost, both, " \"")),
+    case inet:parse_strict_address(Ip) of
+        {ok, Address} -> {list_to_binary(inet:ntoa(Address)), Port};
+        _ -> {undefined, undefined}
     end;
 extract_ip_port(_) ->
     {undefined, undefined}.
+
+split_ip_port("[" ++ IpStr) ->
+    case string:split(IpStr, "]") of
+        [Ip, ":" ++ Port] -> {Ip, extract_port(Port)};
+        [Ip | _] -> {Ip, undefined}
+    end;
+split_ip_port(IpStr) ->
+    case string:split(IpStr, ":", all) of
+        [Ip, Port] -> {Ip, extract_port(Port)};
+        _ -> {IpStr, undefined}
+    end.
 
 extract_port(PortStr) ->
     case string:to_integer(PortStr) of
