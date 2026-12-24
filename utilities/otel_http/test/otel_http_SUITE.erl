@@ -136,6 +136,12 @@ extracts_client_info_from_headers(_Config) ->
         ])
     ),
     ?assertEqual(
+        #{ip => <<"2001:db8:cafe::17">>, port => undefined},
+        otel_http:extract_client_info([
+            {<<"x-forwarded-for">>, <<"2001:db8:cafe::17, 25.2.2.2">>}
+        ])
+    ),
+    ?assertEqual(
         #{ip => <<"192.0.2.60">>, port => undefined},
         otel_http:extract_client_info(#{
             <<"x-forwarded-for">> => <<"23.0.2.1:2121">>,
