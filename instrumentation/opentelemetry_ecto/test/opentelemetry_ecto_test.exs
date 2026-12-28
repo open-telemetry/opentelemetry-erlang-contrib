@@ -776,6 +776,36 @@ defmodule OpentelemetryEctoTest do
     assert stored == %{database: "opentelemetry_ecto_test"}
   end
 
+  test "keeps tracing with ETS storage after the first repo stops" do
+    first_prefix = [:opentelemetry_ecto, :first_ets_repo]
+    second_prefix = [:opentelemetry_ecto, :second_ets_repo]
+
+    setup_instrumentation(event_prefix: first_prefix, repo_metadata_storage: :ets)
+    setup_instrumentation(event_prefix: second_prefix, repo_metadata_storage: :ets)
+
+    repo_opts =
+      Repo.config()
+      |> Keyword.take([:username, :password, :database])
+      |> Keyword.put(:endpoints, [{"localhost", 5432}])
+      |> Keyword.put(:name, nil)
+
+    first_repo =
+      {OpentelemetryEcto.EndpointsTestRepo, Keyword.put(repo_opts, :telemetry_prefix, first_prefix)}
+
+    second_repo =
+      {OpentelemetryEcto.EndpointsTestRepo, Keyword.put(repo_opts, :telemetry_prefix, second_prefix)}
+
+    start_supervised!(Supervisor.child_spec(first_repo, id: :first_ets_repo))
+    second_pid = start_supervised!(Supervisor.child_spec(second_repo, id: :second_ets_repo))
+
+    :ok = stop_supervised(:first_ets_repo)
+
+    OpentelemetryEcto.EndpointsTestRepo.put_dynamic_repo(second_pid)
+    OpentelemetryEcto.EndpointsTestRepo.all(User)
+
+    assert_receive {:span, span(name: "SELECT users")}
+  end
+
   test "does not retain repo credentials" do
     prefix = [:opentelemetry_ecto, :endpoints_test_repo]
     setup_instrumentation(event_prefix: prefix)
