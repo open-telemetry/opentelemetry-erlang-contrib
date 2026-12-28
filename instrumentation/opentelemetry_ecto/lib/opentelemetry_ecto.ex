@@ -193,6 +193,10 @@ defmodule OpentelemetryEcto do
 
     event = config.event_prefix ++ [:query]
 
+    if config.repo_metadata_storage == :ets do
+      OpentelemetryEcto.RepoMetadataTable.ensure_table()
+    end
+
     attach_init_handler(config)
 
     attach_query_handler(event, config)
@@ -219,17 +223,6 @@ defmodule OpentelemetryEcto do
     end
   end
 
-  defp get_meta_table do
-    case :ets.whereis(:otel_ecto_repo_meta) do
-      :undefined ->
-        :ets.new(:otel_ecto_repo_meta, [:public, :named_table, :set, {:read_concurrency, true}])
-        |> :ets.whereis()
-
-      tid ->
-        tid
-    end
-  end
-
   defp get_repo_metadata(key, :persistent_term) do
     config = :persistent_term.get(:otel_ecto, %{repo_meta: %{}})
     Map.get(config.repo_meta, key, %{})
@@ -238,7 +231,7 @@ defmodule OpentelemetryEcto do
   defp get_repo_metadata(key, :ets) do
     case :ets.lookup(:otel_ecto_repo_meta, key) do
       [] -> %{}
-      [meta] -> meta
+      [{_key, meta}] -> meta
     end
   end
 
@@ -258,13 +251,18 @@ defmodule OpentelemetryEcto do
 
     if config.repo_metadata_storage == :persistent_term do
       term = :persistent_term.get(:otel_ecto, %{repo_meta: %{}})
-      updated_term = %{repo_meta: Map.put(term.repo_meta, key, Map.new(meta.opts))}
+      updated_term = %{repo_meta: Map.put(term.repo_meta, key, repo_metadata(meta.opts))}
       :persistent_term.put(:otel_ecto, updated_term)
     else
-      tid = get_meta_table()
-
-      :ets.insert(tid, {key, Map.new(meta.opts)})
+      :ets.insert(:otel_ecto_repo_meta, {key, repo_metadata(meta.opts)})
     end
+  end
+
+  # Keep only what spans need so credentials never sit in global storage.
+  defp repo_metadata(opts) do
+    opts
+    |> Keyword.take([:database, :hostname, :port])
+    |> Map.new()
   end
 
   @doc false
@@ -287,9 +285,9 @@ defmodule OpentelemetryEcto do
     attributes =
       %{
         unquote(DBAttributes.db_system()) => db_system(repo.__adapter__()),
-        unquote(DBAttributes.db_namespace()) => repo_config.database,
         unquote(DBAttributes.db_query_text()) => query
       }
+      |> set_db_namespace(repo_config)
       |> set_db_query_text(query, type)
       |> set_db_collection_name(source)
       |> set_server_address(repo, repo_config)
@@ -352,13 +350,19 @@ defmodule OpentelemetryEcto do
 
   defp format_error(reason), do: inspect(reason)
 
-  defp set_server_address(attrs, repo, repo_config) do
-    case repo.__adapter__() do
-      Ecto.Adapters.SQLite3 ->
-        Map.put(attrs, ServerAttributes.server_address(), repo_config.database)
+  defp set_db_namespace(attrs, repo_config) do
+    case Map.get(repo_config, :database) do
+      nil -> attrs
+      database -> Map.put(attrs, DBAttributes.db_namespace(), database)
+    end
+  end
 
-      _ ->
-        Map.put(attrs, ServerAttributes.server_address(), repo_config.hostname)
+  defp set_server_address(attrs, repo, repo_config) do
+    key = if repo.__adapter__() == Ecto.Adapters.SQLite3, do: :database, else: :hostname
+
+    case Map.get(repo_config, key) do
+      nil -> attrs
+      address -> Map.put(attrs, ServerAttributes.server_address(), address)
     end
   end
 

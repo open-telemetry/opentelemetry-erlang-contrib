@@ -49,7 +49,7 @@ defmodule OpentelemetryEcto.MixProject do
   end
 
   def application do
-    []
+    [mod: {OpentelemetryEcto.Application, []}]
   end
 
   defp elixirc_paths(:test), do: ["lib", "test/support"]

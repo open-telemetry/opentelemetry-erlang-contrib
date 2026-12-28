@@ -10,6 +10,7 @@ defmodule OpentelemetryEctoTest do
 
   alias OpentelemetryEcto.TestRepo, as: Repo
   alias OpentelemetryEcto.MyXQLTestRepo, as: MyXQLRepo
+  alias OpentelemetryEcto.NoDatabaseMyXQLTestRepo
   alias OpentelemetryEcto.Sqlite3TestRepo, as: Sqlite3Repo
   alias OpentelemetryEcto.TdsTestRepo, as: TdsRepo
   alias OpentelemetryEcto.TestModels.{Comment, User, Post}
@@ -732,5 +733,139 @@ defmodule OpentelemetryEctoTest do
                       parent_span_id: ^parent_span_id,
                       name: "SELECT users"
                     )}
+  end
+
+  test "traces repos configured with endpoints instead of hostname" do
+    prefix = [:opentelemetry_ecto, :endpoints_test_repo]
+    setup_instrumentation(event_prefix: prefix)
+
+    start_supervised!(
+      {OpentelemetryEcto.EndpointsTestRepo,
+       username: "postgres", password: "postgres", database: "opentelemetry_ecto_test", endpoints: [{"localhost", 5432}]}
+    )
+
+    OpentelemetryEcto.EndpointsTestRepo.all(User)
+
+    assert_receive {:span, span(name: "SELECT users", attributes: attributes, kind: :client)}
+
+    attrs = :otel_attributes.map(attributes)
+
+    assert attrs[DBAttributes.db_namespace()] == "opentelemetry_ecto_test"
+
+    refute Map.has_key?(attrs, ServerAttributes.server_address()),
+           "the server is chosen per connection, so no single address is reported"
+  end
+
+  test "traces queries with ETS repo metadata storage" do
+    prefix = [:opentelemetry_ecto, :endpoints_test_repo]
+    setup_instrumentation(event_prefix: prefix, repo_metadata_storage: :ets)
+
+    repo_opts =
+      Repo.config()
+      |> Keyword.take([:username, :password, :database])
+      |> Keyword.put(:endpoints, [{"localhost", 5432}])
+
+    start_supervised!({OpentelemetryEcto.EndpointsTestRepo, repo_opts})
+
+    OpentelemetryEcto.EndpointsTestRepo.all(User)
+
+    assert_receive {:span, span(name: "SELECT users")}
+
+    assert [{_key, stored}] =
+             :ets.lookup(:otel_ecto_repo_meta, {OpentelemetryEcto.EndpointsTestRepo, prefix})
+
+    assert stored == %{database: "opentelemetry_ecto_test"}
+  end
+
+  test "keeps tracing with ETS storage after the first repo stops" do
+    first_prefix = [:opentelemetry_ecto, :first_ets_repo]
+    second_prefix = [:opentelemetry_ecto, :second_ets_repo]
+
+    setup_instrumentation(event_prefix: first_prefix, repo_metadata_storage: :ets)
+    setup_instrumentation(event_prefix: second_prefix, repo_metadata_storage: :ets)
+
+    repo_opts =
+      Repo.config()
+      |> Keyword.take([:username, :password, :database])
+      |> Keyword.put(:endpoints, [{"localhost", 5432}])
+      |> Keyword.put(:name, nil)
+
+    first_repo =
+      {OpentelemetryEcto.EndpointsTestRepo, Keyword.put(repo_opts, :telemetry_prefix, first_prefix)}
+
+    second_repo =
+      {OpentelemetryEcto.EndpointsTestRepo, Keyword.put(repo_opts, :telemetry_prefix, second_prefix)}
+
+    start_supervised!(Supervisor.child_spec(first_repo, id: :first_ets_repo))
+    second_pid = start_supervised!(Supervisor.child_spec(second_repo, id: :second_ets_repo))
+
+    :ok = stop_supervised(:first_ets_repo)
+
+    OpentelemetryEcto.EndpointsTestRepo.put_dynamic_repo(second_pid)
+    OpentelemetryEcto.EndpointsTestRepo.all(User)
+
+    assert_receive {:span, span(name: "SELECT users")}
+  end
+
+  test "traces queries when MyXQL has no configured database" do
+    prefix = [:opentelemetry_ecto, :no_database_my_xql_test_repo]
+    setup_instrumentation(event_prefix: prefix)
+
+    repo_opts = Keyword.take(MyXQLRepo.config(), [:username, :password, :hostname, :port])
+    start_supervised!({NoDatabaseMyXQLTestRepo, repo_opts})
+
+    NoDatabaseMyXQLTestRepo.query!("SELECT 1")
+
+    assert_receive {:span, span(attributes: attributes, kind: :client)}
+
+    attrs = :otel_attributes.map(attributes)
+
+    refute Map.has_key?(attrs, DBAttributes.db_namespace())
+    assert attrs[ServerAttributes.server_address()] == "localhost"
+  end
+
+  test "keeps the SQLite handler attached when repo metadata is unavailable" do
+    prefix = [:opentelemetry_ecto, :sqlite3_missing_metadata]
+    query_event = prefix ++ [:query]
+    setup_instrumentation(event_prefix: prefix)
+
+    :telemetry.execute(
+      query_event,
+      %{total_time: 1_000_000},
+      %{
+        type: :ecto_sql_query,
+        repo: Sqlite3Repo,
+        result: {:ok, %{}},
+        query: "SELECT 1",
+        source: "users",
+        options: []
+      }
+    )
+
+    assert_receive {:span, span(name: "SELECT users", attributes: attributes, kind: :client)}
+
+    attrs = :otel_attributes.map(attributes)
+
+    refute Map.has_key?(attrs, DBAttributes.db_namespace())
+    refute Map.has_key?(attrs, ServerAttributes.server_address())
+    assert Enum.any?(:telemetry.list_handlers(query_event), &(&1.id == {OpentelemetryEcto, query_event}))
+  end
+
+  test "does not retain repo credentials" do
+    prefix = [:opentelemetry_ecto, :endpoints_test_repo]
+    setup_instrumentation(event_prefix: prefix)
+    password = "otel-ecto-password-sentinel"
+
+    # Nothing listens on this endpoint, so the fake password is never sent.
+    start_supervised!(
+      {OpentelemetryEcto.EndpointsTestRepo,
+       username: "postgres",
+       password: password,
+       database: "opentelemetry_ecto_test",
+       endpoints: [{"localhost", 1}],
+       pool_size: 1}
+    )
+
+    refute inspect(:persistent_term.get(), limit: :infinity) =~ password
   end
 end
