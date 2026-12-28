@@ -1,0 +1,16 @@
+{"1.2.0",
+[{<<"opentelemetry">>,{pkg,<<"opentelemetry">>,<<"1.7.0">>},0},
+ {<<"opentelemetry_api">>,{pkg,<<"opentelemetry_api">>,<<"1.5.1">>},1},
+ {<<"opentelemetry_semantic_conventions">>,
+  {pkg,<<"opentelemetry_semantic_conventions">>,<<"1.27.0">>},
+  0}]}.
+[
+{pkg_hash,[
+ {<<"opentelemetry">>, <<"20D0F12D3D1C398D3670FD44FD1A7C495DD748AB3E5B692A7906662E2FB1A38A">>},
+ {<<"opentelemetry_api">>, <<"9CC3459FDE829DAAD284AE3D9913A9552B4614B530937692CFBE249DB62EB81A">>},
+ {<<"opentelemetry_semantic_conventions">>, <<"ACD0194A94A1E57D63DA982EE9F4A9F88834AE0B31B0BD850815FE9BE4BBB45F">>}]},
+{pkg_hash_ext,[
+ {<<"opentelemetry">>, <<"A9173B058C4549BF824CBC2F1D2FA2ADC5CDEDC22AA3F0F826951187BBD53131">>},
+ {<<"opentelemetry_api">>, <<"C9C5777BB00998927A5D8FAFAE7CD7825439B86880A5D1B8716E686BBC0F9043">>},
+ {<<"opentelemetry_semantic_conventions">>, <<"9681CCAA24FD3D810B4461581717661FD85FF7019B082C2DFF89C7D5B1FC2864">>}]}
+].
