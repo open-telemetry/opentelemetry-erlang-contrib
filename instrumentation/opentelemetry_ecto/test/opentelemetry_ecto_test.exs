@@ -10,6 +10,7 @@ defmodule OpentelemetryEctoTest do
 
   alias OpentelemetryEcto.TestRepo, as: Repo
   alias OpentelemetryEcto.MyXQLTestRepo, as: MyXQLRepo
+  alias OpentelemetryEcto.NoDatabaseMyXQLTestRepo
   alias OpentelemetryEcto.Sqlite3TestRepo, as: Sqlite3Repo
   alias OpentelemetryEcto.TdsTestRepo, as: TdsRepo
   alias OpentelemetryEcto.TestModels.{Comment, User, Post}
@@ -804,6 +805,23 @@ defmodule OpentelemetryEctoTest do
     OpentelemetryEcto.EndpointsTestRepo.all(User)
 
     assert_receive {:span, span(name: "SELECT users")}
+  end
+
+  test "traces queries when MyXQL has no configured database" do
+    prefix = [:opentelemetry_ecto, :no_database_my_xql_test_repo]
+    setup_instrumentation(event_prefix: prefix)
+
+    repo_opts = Keyword.take(MyXQLRepo.config(), [:username, :password, :hostname, :port])
+    start_supervised!({NoDatabaseMyXQLTestRepo, repo_opts})
+
+    NoDatabaseMyXQLTestRepo.query!("SELECT 1")
+
+    assert_receive {:span, span(attributes: attributes, kind: :client)}
+
+    attrs = :otel_attributes.map(attributes)
+
+    refute Map.has_key?(attrs, DBAttributes.db_namespace())
+    assert attrs[ServerAttributes.server_address()] == "localhost"
   end
 
   test "does not retain repo credentials" do
