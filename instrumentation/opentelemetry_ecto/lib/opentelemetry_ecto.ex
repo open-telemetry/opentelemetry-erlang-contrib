@@ -358,15 +358,11 @@ defmodule OpentelemetryEcto do
   end
 
   defp set_server_address(attrs, repo, repo_config) do
-    case repo.__adapter__() do
-      Ecto.Adapters.SQLite3 ->
-        Map.put(attrs, ServerAttributes.server_address(), repo_config.database)
+    key = if repo.__adapter__() == Ecto.Adapters.SQLite3, do: :database, else: :hostname
 
-      _ ->
-        case Map.get(repo_config, :hostname) do
-          nil -> attrs
-          hostname -> Map.put(attrs, ServerAttributes.server_address(), hostname)
-        end
+    case Map.get(repo_config, key) do
+      nil -> attrs
+      address -> Map.put(attrs, ServerAttributes.server_address(), address)
     end
   end
 
