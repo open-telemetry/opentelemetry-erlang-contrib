@@ -824,6 +824,33 @@ defmodule OpentelemetryEctoTest do
     assert attrs[ServerAttributes.server_address()] == "localhost"
   end
 
+  test "keeps the SQLite handler attached when repo metadata is unavailable" do
+    prefix = [:opentelemetry_ecto, :sqlite3_missing_metadata]
+    query_event = prefix ++ [:query]
+    setup_instrumentation(event_prefix: prefix)
+
+    :telemetry.execute(
+      query_event,
+      %{total_time: 1_000_000},
+      %{
+        type: :ecto_sql_query,
+        repo: Sqlite3Repo,
+        result: {:ok, %{}},
+        query: "SELECT 1",
+        source: "users",
+        options: []
+      }
+    )
+
+    assert_receive {:span, span(name: "SELECT users", attributes: attributes, kind: :client)}
+
+    attrs = :otel_attributes.map(attributes)
+
+    refute Map.has_key?(attrs, DBAttributes.db_namespace())
+    refute Map.has_key?(attrs, ServerAttributes.server_address())
+    assert Enum.any?(:telemetry.list_handlers(query_event), &(&1.id == {OpentelemetryEcto, query_event}))
+  end
+
   test "does not retain repo credentials" do
     prefix = [:opentelemetry_ecto, :endpoints_test_repo]
     setup_instrumentation(event_prefix: prefix)
