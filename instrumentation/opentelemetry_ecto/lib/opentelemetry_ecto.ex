@@ -285,9 +285,9 @@ defmodule OpentelemetryEcto do
     attributes =
       %{
         unquote(DBAttributes.db_system()) => db_system(repo.__adapter__()),
-        unquote(DBAttributes.db_namespace()) => repo_config.database,
         unquote(DBAttributes.db_query_text()) => query
       }
+      |> set_db_namespace(repo_config)
       |> set_db_query_text(query, type)
       |> set_db_collection_name(source)
       |> set_server_address(repo, repo_config)
@@ -349,6 +349,13 @@ defmodule OpentelemetryEcto do
   end
 
   defp format_error(reason), do: inspect(reason)
+
+  defp set_db_namespace(attrs, repo_config) do
+    case Map.get(repo_config, :database) do
+      nil -> attrs
+      database -> Map.put(attrs, DBAttributes.db_namespace(), database)
+    end
+  end
 
   defp set_server_address(attrs, repo, repo_config) do
     case repo.__adapter__() do
