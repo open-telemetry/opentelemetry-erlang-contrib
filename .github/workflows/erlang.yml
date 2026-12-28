@@ -20,8 +20,12 @@ concurrency:
 jobs:
   test-matrix:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read # required for reading pull request files and labels
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
+      labels: ${{ steps.labels.outputs.labels }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,10 +35,23 @@ jobs:
         run: |
           matrixStringifiedObject="$(jq -c . .github/erlang-test-matrix.json)"
           echo "matrix=$matrixStringifiedObject" >> $GITHUB_OUTPUT
+      - name: Resolve labels
+        id: labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -n "$PR_NUMBER" ]; then
+            labels="$(.github/scripts/ci-labels.sh)"
+          else
+            labels='[]'
+          fi
+          echo "labels=$labels" >> "$GITHUB_OUTPUT"
 
   opentelemetry-aws-xray:
     needs: [test-matrix]
-    if: (contains(github.event.pull_request.labels.*.name, 'erlang') && contains(github.event.pull_request.labels.*.name, 'opentelemetry_aws_xray'))
+    if: (contains(fromJSON(needs.test-matrix.outputs.labels), 'erlang') && contains(fromJSON(needs.test-matrix.outputs.labels), 'opentelemetry_aws_xray'))
     env:
       app: "opentelemetry_aws_xray"
     defaults:
@@ -68,7 +85,7 @@ jobs:
 
   opentelemetry-cowboy:
     needs: [test-matrix]
-    if: (contains(github.event.pull_request.labels.*.name, 'erlang') && contains(github.event.pull_request.labels.*.name, 'opentelemetry_cowboy'))
+    if: (contains(fromJSON(needs.test-matrix.outputs.labels), 'erlang') && contains(fromJSON(needs.test-matrix.outputs.labels), 'opentelemetry_cowboy'))
     env:
       app: "opentelemetry_cowboy"
     defaults:
@@ -102,7 +119,7 @@ jobs:
 
   opentelemetry-elli:
     needs: [test-matrix]
-    if: (contains(github.event.pull_request.labels.*.name, 'erlang') && contains(github.event.pull_request.labels.*.name, 'opentelemetry_elli'))
+    if: (contains(fromJSON(needs.test-matrix.outputs.labels), 'erlang') && contains(fromJSON(needs.test-matrix.outputs.labels), 'opentelemetry_elli'))
     env:
       app: "opentelemetry_elli"
     defaults:
@@ -136,7 +153,7 @@ jobs:
 
   opentelemetry-grpcbox:
     needs: [test-matrix]
-    if: (contains(github.event.pull_request.labels.*.name, 'erlang') && contains(github.event.pull_request.labels.*.name, 'opentelemetry_grpcbox'))
+    if: (contains(fromJSON(needs.test-matrix.outputs.labels), 'erlang') && contains(fromJSON(needs.test-matrix.outputs.labels), 'opentelemetry_grpcbox'))
     env:
       app: "opentelemetry_grpcbox"
     defaults:
@@ -170,7 +187,7 @@ jobs:
 
   opentelemetry-telemetry:
     needs: [test-matrix]
-    if: (contains(github.event.pull_request.labels.*.name, 'erlang') && contains(github.event.pull_request.labels.*.name, 'opentelemetry_telemetry'))
+    if: (contains(fromJSON(needs.test-matrix.outputs.labels), 'erlang') && contains(fromJSON(needs.test-matrix.outputs.labels), 'opentelemetry_telemetry'))
     env:
       app: "opentelemetry_telemetry"
     defaults:
@@ -204,7 +221,7 @@ jobs:
 
   otel-http:
     needs: [test-matrix]
-    if: (contains(github.event.pull_request.labels.*.name, 'erlang') && contains(github.event.pull_request.labels.*.name, 'otel_http'))
+    if: (contains(fromJSON(needs.test-matrix.outputs.labels), 'erlang') && contains(fromJSON(needs.test-matrix.outputs.labels), 'otel_http'))
     env:
       app: "otel_http"
     defaults:
