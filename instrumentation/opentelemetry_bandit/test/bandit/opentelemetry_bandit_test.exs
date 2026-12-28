@@ -202,10 +202,18 @@ defmodule OpentelemetryBanditTest do
 
       port = start_server()
 
-      Req.get!("http://localhost:#{port}/with_body",
-        compressed: true,
-        headers: %{"accept-encoding" => "gzip", "test-header" => "request header"}
-      )
+      response =
+        Req.get!("http://localhost:#{port}/with_body",
+          compressed: true,
+          raw: true,
+          headers: %{"accept-encoding" => "gzip", "test-header" => "request header"}
+        )
+
+      response_body_size = byte_size(response.body)
+
+      assert Req.Response.get_header(response, "content-length") == [
+               Integer.to_string(response_body_size)
+             ]
 
       assert_receive {:span,
                       span(
@@ -219,7 +227,7 @@ defmodule OpentelemetryBanditTest do
         {ClientAttributes.client_address(), "127.0.0.1"},
         {HTTPAttributes.http_request_body_size(), 0},
         {HTTPAttributes.http_request_method(), :GET},
-        {HTTPAttributes.http_response_body_size(), 29},
+        {HTTPAttributes.http_response_body_size(), response_body_size},
         {HTTPAttributes.http_response_status_code(), 200},
         {String.to_atom("#{HTTPAttributes.http_request_header()}.test-header"),
          ["request header"]},
@@ -242,6 +250,32 @@ defmodule OpentelemetryBanditTest do
 
       client_port = Map.get(attrs, ClientAttributes.client_port())
       assert is_integer(client_port)
+    end
+
+    test "records compressed response body bytes" do
+      OpentelemetryBandit.setup(opt_in_attrs: [HTTPAttributes.http_response_body_size()])
+      port = start_server()
+
+      response =
+        Req.get!("http://localhost:#{port}/with_large_body",
+          compressed: true,
+          raw: true,
+          headers: %{"accept-encoding" => "gzip"}
+        )
+
+      assert Req.Response.get_header(response, "content-encoding") == ["gzip"]
+      assert :zlib.gunzip(response.body) == String.duplicate("A", 500)
+
+      response_body_size = byte_size(response.body)
+
+      assert Req.Response.get_header(response, "content-length") == [
+               Integer.to_string(response_body_size)
+             ]
+
+      assert_receive {:span, span(name: :GET, attributes: span_attrs)}
+
+      assert Map.get(:otel_attributes.map(span_attrs), HTTPAttributes.http_response_body_size()) ==
+               response_body_size
     end
 
     def custom_client_header_sort(h1, h2) do
@@ -693,6 +727,12 @@ defmodule OpentelemetryBanditTest do
     conn
     |> put_resp_content_type("application/json")
     |> send_resp(200, Jason.encode!(%{"a" => "b"}))
+  end
+
+  def with_large_body(conn) do
+    conn
+    |> put_resp_content_type("text/plain")
+    |> send_resp(200, String.duplicate("A", 500))
   end
 
   def halted(conn) do
