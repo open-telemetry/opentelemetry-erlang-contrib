@@ -238,7 +238,7 @@ defmodule OpentelemetryEcto do
   defp get_repo_metadata(key, :ets) do
     case :ets.lookup(:otel_ecto_repo_meta, key) do
       [] -> %{}
-      [meta] -> meta
+      [{_key, meta}] -> meta
     end
   end
 
