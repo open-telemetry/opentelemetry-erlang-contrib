@@ -68,7 +68,7 @@ defmodule OpentelemetryReq.MixProject do
       {:opentelemetry_exporter, "== 1.11.0", only: [:test]},
       {:opentelemetry, "== 1.7.0", only: :test},
       {:bypass, "== 2.1.0", only: :test},
-      {:plug, "== 1.20.4", only: [:test]},
+      {:plug, "== 1.21.0", only: [:test]},
       {:dialyxir, "== 1.4.9", only: [:dev, :test], runtime: false}
     ]
   end
