@@ -193,6 +193,10 @@ defmodule OpentelemetryEcto do
 
     event = config.event_prefix ++ [:query]
 
+    if config.repo_metadata_storage == :ets do
+      OpentelemetryEcto.RepoMetadataTable.ensure_table()
+    end
+
     attach_init_handler(config)
 
     attach_query_handler(event, config)
@@ -216,17 +220,6 @@ defmodule OpentelemetryEcto do
 
       {:error, :already_exists} ->
         :error
-    end
-  end
-
-  defp get_meta_table do
-    case :ets.whereis(:otel_ecto_repo_meta) do
-      :undefined ->
-        :ets.new(:otel_ecto_repo_meta, [:public, :named_table, :set, {:read_concurrency, true}])
-        |> :ets.whereis()
-
-      tid ->
-        tid
     end
   end
 
@@ -261,9 +254,7 @@ defmodule OpentelemetryEcto do
       updated_term = %{repo_meta: Map.put(term.repo_meta, key, repo_metadata(meta.opts))}
       :persistent_term.put(:otel_ecto, updated_term)
     else
-      tid = get_meta_table()
-
-      :ets.insert(tid, {key, repo_metadata(meta.opts)})
+      :ets.insert(:otel_ecto_repo_meta, {key, repo_metadata(meta.opts)})
     end
   end
 
