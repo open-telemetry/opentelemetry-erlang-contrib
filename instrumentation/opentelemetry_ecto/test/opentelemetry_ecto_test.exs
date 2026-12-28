@@ -755,6 +755,27 @@ defmodule OpentelemetryEctoTest do
            "the server is chosen per connection, so no single address is reported"
   end
 
+  test "traces queries with ETS repo metadata storage" do
+    prefix = [:opentelemetry_ecto, :endpoints_test_repo]
+    setup_instrumentation(event_prefix: prefix, repo_metadata_storage: :ets)
+
+    repo_opts =
+      Repo.config()
+      |> Keyword.take([:username, :password, :database])
+      |> Keyword.put(:endpoints, [{"localhost", 5432}])
+
+    start_supervised!({OpentelemetryEcto.EndpointsTestRepo, repo_opts})
+
+    OpentelemetryEcto.EndpointsTestRepo.all(User)
+
+    assert_receive {:span, span(name: "SELECT users")}
+
+    assert [{_key, stored}] =
+             :ets.lookup(:otel_ecto_repo_meta, {OpentelemetryEcto.EndpointsTestRepo, prefix})
+
+    assert stored == %{database: "opentelemetry_ecto_test"}
+  end
+
   test "does not retain repo credentials" do
     prefix = [:opentelemetry_ecto, :endpoints_test_repo]
     setup_instrumentation(event_prefix: prefix)
