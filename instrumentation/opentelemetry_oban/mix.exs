@@ -61,7 +61,7 @@ defmodule OpentelemetryOban.MixProject do
       {:telemetry, "~> 1.0"},
       {:jason, "== 1.4.5", only: [:dev, :test]},
       {:ex_doc, "== 0.40.5", only: [:dev], runtime: false},
-      {:postgrex, "== 0.23.0", only: [:dev, :test]}
+      {:postgrex, "== 0.23.1", only: [:dev, :test]}
     ]
   end
 end
