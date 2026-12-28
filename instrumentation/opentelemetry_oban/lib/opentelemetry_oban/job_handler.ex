@@ -152,7 +152,6 @@ defmodule OpentelemetryOban.JobHandler do
   defp put_links(span_opts, []), do: span_opts
   defp put_links(span_opts, links), do: Map.put(span_opts, :links, links)
 
-  # Jobs run with `testing: :inline` are never persisted, so their timestamps are nil.
   defp put_timestamp(attributes, _key, nil), do: attributes
 
   defp put_timestamp(attributes, key, datetime),
