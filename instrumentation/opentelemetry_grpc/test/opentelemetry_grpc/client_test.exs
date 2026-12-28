@@ -337,7 +337,8 @@ defmodule OpentelemetryGrpc.ClientTest do
                :"exception.stacktrace" => stacktrace
              } = :otel_attributes.map(event_attributes)
 
-      assert stacktrace =~ "GRPC.Telemetry.client_span/3"
+      assert stacktrace =~ "GRPC.Telemetry.client_span/3" or
+               stacktrace =~ "GRPC.Client.Telemetry.client_span/3"
 
       TestSupport.disconnect_client(channel)
     end
@@ -346,7 +347,6 @@ defmodule OpentelemetryGrpc.ClientTest do
       {:ok, channel} = TestSupport.connect_client(port)
       TestSupport.disconnect_client(channel)
 
-      # grpc 1.x exits before any status code comes back, grpc 0.x replies UNKNOWN
       expected_error_type =
         try do
           TestService.Stub.say_hello(channel, %HelloRequest{name: "ClientTest"})
@@ -354,6 +354,7 @@ defmodule OpentelemetryGrpc.ClientTest do
           :exit, _reason -> "_OTHER"
         else
           {:error, %GRPC.RPCError{status: 2}} -> "UNKNOWN"
+          {:error, %GRPC.RPCError{status: 14}} -> "UNAVAILABLE"
         end
 
       assert_receive {:span,
