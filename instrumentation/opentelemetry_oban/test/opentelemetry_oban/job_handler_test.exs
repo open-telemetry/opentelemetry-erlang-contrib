@@ -37,17 +37,24 @@ defmodule OpentelemetryOban.JobHandlerTest do
       :ok
     end
 
-    test "records the process span when the job has no persisted timestamps" do
-      assert {:ok, %{state: "completed"}} =
+    test "records the process span with available job timestamps" do
+      assert {:ok, %{state: "completed"} = job} =
                OpentelemetryOban.insert(InlineOban, TestJob.new(%{}))
 
       assert_receive {:span, span(name: "process events", attributes: attributes)}
 
       attrs = :otel_attributes.map(attributes)
       assert %{"oban.job.worker": "TestJob", "oban.job.queue": "events"} = attrs
-      refute Map.has_key?(attrs, :"oban.job.inserted_at")
+      assert_timestamp_attr(attrs, :"oban.job.inserted_at", job.inserted_at)
+      assert_timestamp_attr(attrs, :"oban.job.scheduled_at", job.scheduled_at)
+      assert_timestamp_attr(attrs, :"oban.job.attempted_at", job.attempted_at)
     end
   end
+
+  defp assert_timestamp_attr(attrs, key, nil), do: refute(Map.has_key?(attrs, key))
+
+  defp assert_timestamp_attr(attrs, key, datetime),
+    do: assert(attrs[key] == DateTime.to_iso8601(datetime))
 
   describe "span_relationship: :child" do
     setup do
