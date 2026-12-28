@@ -234,4 +234,4 @@ jobs:
         if: steps.deps-cache.outputs.cache-hit != 'true'
         run: rebar3 get-deps
       - name: Test
-        run: rebar3 eunit
+        run: rebar3 ct
