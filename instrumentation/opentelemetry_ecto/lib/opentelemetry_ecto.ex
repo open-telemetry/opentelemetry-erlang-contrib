@@ -295,6 +295,7 @@ defmodule OpentelemetryEcto do
       |> set_db_operation_name(query, type)
       |> maybe_add_error_type(repo.__adapter__(), query_result)
       |> add_measurements(measurements)
+      |> Map.drop(config.opt_out_attrs)
       |> set_additional_attributes(config, per_query_opts)
 
     span_name = span_name(attributes, per_query_opts)
