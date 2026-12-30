@@ -387,6 +387,16 @@ defmodule OpentelemetryEctoTest do
     assert "custom sanitized" == :otel_attributes.map(attributes)[DBAttributes.db_query_text()]
   end
 
+  test "omits db.query.text when opted out" do
+    setup_instrumentation(opt_out_attrs: [DBAttributes.db_query_text()])
+
+    Repo.all(User)
+
+    assert_receive {:span, span(name: "SELECT users", attributes: attributes)}
+
+    refute Map.has_key?(:otel_attributes.map(attributes), DBAttributes.db_query_text())
+  end
+
   test "include additional_attributes" do
     setup_instrumentation(additional_span_attributes: %{"config.attribute": "special value", "db.system": "my_system"})
 

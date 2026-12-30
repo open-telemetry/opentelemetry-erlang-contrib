@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- `opt_out_attrs` now removes `db.query.text` from the spans. It was accepted but ignored.
+
 ## 2.0.0-beta.1
 
 ## Features
