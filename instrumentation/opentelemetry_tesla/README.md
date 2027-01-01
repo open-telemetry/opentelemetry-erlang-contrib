@@ -1,6 +1,6 @@
 # OpentelemetryTesla
 
-[![EEF Observability WG project](https://img.shields.io/badge/EEF-Observability-black)](https://github.com/erlef/eef-observability-wg)
+[![EEF Observability WG project](https://img.shields.io/badge/EEF-Observability-black)](https://github.com/erlef/observability-wg)
 [![Hex.pm](https://img.shields.io/hexpm/v/opentelemetry_tesla)](https://hex.pm/packages/opentelemetry_tesla)
 
 [Tesla](https://hex.pm/packages/tesla) middleware for OpenTelemetry instrumentation and trace propagation.
